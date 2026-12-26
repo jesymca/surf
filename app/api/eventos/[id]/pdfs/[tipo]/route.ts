@@ -26,6 +26,7 @@ import { COLORES_LYCRA } from "@/lib/surf/puntajes";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 const ParamsSchema = z.object({
   id: z.string().trim().min(1, "El identificador del campeonato es obligatorio."),
