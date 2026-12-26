@@ -1,0 +1,32 @@
+{
+  "name": "SISTEMAS JH — Puerto Surf",
+  "short_name": "Puerto Surf",
+  "description": "Plataforma integral de gestión de campeonatos de surf en vivo de SISTEMAS JH.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#e8f1f5",
+  "theme_color": "#0a1f3c",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/img/icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/img/logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

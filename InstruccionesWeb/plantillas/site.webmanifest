@@ -1,0 +1,22 @@
+{
+  "name": "Nombre Completo del Sitio Web",
+  "short_name": "SitioWeb",
+  "description": "Descripción clara del sitio o aplicación web.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F8FAFC",
+  "theme_color": "#1D4ED8",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

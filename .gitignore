@@ -1,0 +1,32 @@
+# Dependencias y compilación
+node_modules/
+.next/
+out/
+dist/
+build/
+
+# Variables de entorno y secretos (bloqueado para GitHub)
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Carpeta de despliegue local y artefactos de QA
+.vercel/
+capturas-qa/
+playwright-report/
+test-results/
+coverage/
+*.tsbuildinfo
+InstruccionesWeb/.git/
+
+# Archivos de referencia interna locales (no publicar en GitHub)
+analisis_web_sicocos_podio.md
+sistemas-jh/
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*

@@ -1,0 +1,532 @@
+import { z } from "zod";
+
+/**
+ * Formatea errores de validación Zod en un mensaje legible en español
+ * y un mapa de errores por campo.
+ * @param error - Excepción ZodError capturada al validar.
+ * @returns Resumen general y mapa de campos con su primer mensaje de error.
+ */
+export function formatearErroresZod(error: z.ZodError): {
+  mensaje: string;
+  campos: Record<string, string>;
+} {
+  const campos: Record<string, string> = {};
+  for (const issue of error.issues) {
+    const ruta = issue.path.length > 0 ? issue.path.join(".") : "_general";
+    if (!campos[ruta]) {
+      campos[ruta] = issue.message;
+    }
+  }
+  const primerMensaje =
+    error.issues[0]?.message ?? "Los datos enviados no cumplen las validaciones requeridas.";
+  return {
+    mensaje: primerMensaje,
+    campos,
+  };
+}
+
+/**
+ * Esquema para inicio de sesión con email o nombre de usuario (incluye acceso "demo").
+ */
+export const ZodLoginSchema = z.object({
+  identificador: z
+    .string({ required_error: "Ingresa tu correo electrónico o usuario." })
+    .trim()
+    .min(2, "El identificador debe tener al menos 2 caracteres.")
+    .max(120, "El identificador es demasiado largo."),
+  password: z
+    .string({ required_error: "Ingresa tu contraseña." })
+    .min(1, "La contraseña es obligatoria.")
+    .max(200, "La contraseña supera el límite permitido."),
+});
+
+/**
+ * Esquema para registro gratuito de nuevas federaciones, clubes u organizadores.
+ */
+export const ZodRegistroSchema = z.object({
+  nombre: z
+    .string({ required_error: "Ingresa tu nombre completo." })
+    .trim()
+    .min(2, "El nombre debe tener al menos 2 caracteres.")
+    .max(100, "El nombre no puede superar los 100 caracteres."),
+  nombreOrganizacion: z
+    .string({ required_error: "Ingresa el nombre de tu federación o club." })
+    .trim()
+    .min(2, "El nombre de la organización debe tener al menos 2 caracteres.")
+    .max(120, "El nombre de la organización no puede superar los 120 caracteres."),
+  tipoOrganizacion: z.enum(["FEDERACION", "CLUB", "ORGANIZADOR_INDEPENDIENTE"], {
+    errorMap: () => ({
+      message: "Selecciona un tipo de organización válido.",
+    }),
+  }),
+  pais: z
+    .string({ required_error: "Indica el país de la organización." })
+    .trim()
+    .min(2, "El país debe tener al menos 2 caracteres.")
+    .max(60, "El país no puede superar los 60 caracteres.")
+    .default("VE"),
+  email: z
+    .string({ required_error: "Ingresa un correo electrónico." })
+    .trim()
+    .toLowerCase()
+    .email("El correo electrónico no tiene un formato válido.")
+    .max(150, "El correo electrónico es demasiado largo."),
+  telefono: z
+    .string()
+    .trim()
+    .max(30, "El teléfono no puede superar los 30 caracteres.")
+    .optional()
+    .or(z.literal("")),
+  password: z
+    .string({ required_error: "Define una contraseña segura." })
+    .min(8, "La contraseña debe tener al menos 8 caracteres.")
+    .max(120, "La contraseña es demasiado larga.")
+    .regex(/[A-Z]/, "La contraseña debe incluir al menos una letra mayúscula.")
+    .regex(/[0-9]/, "La contraseña debe incluir al menos un número."),
+});
+
+/**
+ * Esquema para cambio obligatorio u ordinario de contraseña.
+ * Exige al menos 10 caracteres, una mayúscula, un número y prohíbe la clave semilla.
+ */
+export const ZodCambiarPasswordSchema = z
+  .object({
+    actual: z
+      .string({ required_error: "Ingresa tu contraseña actual." })
+      .min(1, "La contraseña actual es obligatoria."),
+    nueva: z
+      .string({ required_error: "Ingresa la nueva contraseña." })
+      .min(10, "La nueva contraseña debe tener al menos 10 caracteres.")
+      .max(120, "La nueva contraseña no puede superar los 120 caracteres.")
+      .regex(/[A-Z]/, "La nueva contraseña debe contener al menos una letra mayúscula.")
+      .regex(/[0-9]/, "La nueva contraseña debe contener al menos un número."),
+    confirmar: z
+      .string({ required_error: "Confirma la nueva contraseña." })
+      .min(1, "Debes confirmar la nueva contraseña."),
+  })
+  .refine((datos) => datos.nueva === datos.confirmar, {
+    message: "Las contraseñas no coinciden.",
+    path: ["confirmar"],
+  })
+  .refine((datos) => datos.nueva !== "01012023", {
+    message: "No puedes utilizar la contraseña inicial semilla.",
+    path: ["nueva"],
+  })
+  .refine((datos) => datos.nueva !== datos.actual, {
+    message: "La nueva contraseña debe ser diferente a la actual.",
+    path: ["nueva"],
+  });
+
+/**
+ * Esquema para declarar un pago de suscripción (Pago Móvil VE o USDT ERC-20).
+ */
+export const ZodDeclaracionPagoSchema = z.object({
+  planTemporada: z.enum(["ANUAL", "TRIANUAL"], {
+    errorMap: () => ({
+      message: "Selecciona una temporada válida (Anual o 3 Años).",
+    }),
+  }),
+  metodoPago: z.enum(["PAGO_MOVIL", "USDT_ERC20"], {
+    errorMap: () => ({
+      message: "Selecciona un método de pago válido (Pago Móvil o USDT ERC-20).",
+    }),
+  }),
+  referencia: z
+    .string({ required_error: "Ingresa el número de referencia o hash de transacción." })
+    .trim()
+    .min(4, "La referencia o hash debe tener al menos 4 caracteres.")
+    .max(140, "La referencia no puede superar los 140 caracteres."),
+  bancoORedOrigen: z
+    .string()
+    .trim()
+    .max(80, "El banco o red de origen no puede superar los 80 caracteres.")
+    .optional()
+    .nullable(),
+  fechaPagoReportada: z
+    .string({ required_error: "Indica la fecha en que realizaste el pago." })
+    .trim()
+    .min(8, "Ingresa una fecha de pago válida."),
+  notasUsuario: z
+    .string()
+    .trim()
+    .max(500, "Las notas no pueden superar los 500 caracteres.")
+    .optional()
+    .nullable(),
+  clienteId: z.string().trim().optional(),
+});
+
+/**
+ * Esquema base de configuración global SaaS administrada por SUPER_ADMIN.
+ */
+export const ZodConfigGlobalBaseSchema = z.object({
+  nombrePlataforma: z
+    .string()
+    .trim()
+    .min(2, "El nombre de la plataforma debe tener al menos 2 caracteres.")
+    .max(80, "El nombre de la plataforma no puede superar los 80 caracteres."),
+  subtituloMarca: z
+    .string()
+    .trim()
+    .min(2, "El subtítulo de marca debe tener al menos 2 caracteres.")
+    .max(140, "El subtítulo de marca no puede superar los 140 caracteres."),
+  precioAnualUsd: z.coerce
+    .number({ invalid_type_error: "El precio anual debe ser numérico." })
+    .positive("El precio anual en USD debe ser mayor a cero."),
+  mesesAnual: z.coerce
+    .number({ invalid_type_error: "Los meses del plan anual deben ser enteros." })
+    .int("Los meses del plan anual deben ser un número entero.")
+    .min(1, "La duración del plan anual debe ser al menos 1 mes.")
+    .max(60, "La duración del plan anual no puede superar 60 meses."),
+  precio3AnosUsd: z.coerce
+    .number({ invalid_type_error: "El precio de 3 años debe ser numérico." })
+    .positive("El precio de 3 años en USD debe ser mayor a cero."),
+  meses3Anos: z.coerce
+    .number({ invalid_type_error: "Los meses del plan de 3 años deben ser enteros." })
+    .int("Los meses del plan de 3 años deben ser un número entero.")
+    .min(2, "La duración del plan multianual debe ser mayor a 1 mes.")
+    .max(120, "La duración del plan multianual no puede superar 120 meses."),
+  pagoMovilBanco: z
+    .string()
+    .trim()
+    .min(4, "El código o nombre del banco Pago Móvil debe tener al menos 4 caracteres.")
+    .max(50, "El banco Pago Móvil no puede superar los 50 caracteres."),
+  pagoMovilCedulaRif: z
+    .string()
+    .trim()
+    .min(5, "La cédula o RIF debe tener al menos 5 caracteres.")
+    .max(30, "La cédula o RIF no puede superar los 30 caracteres."),
+  pagoMovilTelefono: z
+    .string()
+    .trim()
+    .min(7, "El teléfono de Pago Móvil debe tener al menos 7 dígitos.")
+    .max(25, "El teléfono de Pago Móvil no puede superar los 25 caracteres."),
+  pagoMovilTitular: z
+    .string()
+    .trim()
+    .min(2, "El titular de Pago Móvil es obligatorio.")
+    .max(100, "El titular no puede superar los 100 caracteres."),
+  usdtRed: z
+    .string()
+    .trim()
+    .min(3, "La red USDT es obligatoria.")
+    .max(60, "La red USDT no puede superar los 60 caracteres."),
+  usdtDireccion: z
+    .string()
+    .trim()
+    .min(10, "La dirección USDT debe tener al menos 10 caracteres.")
+    .max(120, "La dirección USDT no puede superar los 120 caracteres."),
+  bcvModo: z.enum(["AUTO", "MANUAL"], {
+    errorMap: () => ({
+      message: "El modo de tasa BCV debe ser AUTO o MANUAL.",
+    }),
+  }),
+  bcvTasaManual: z.coerce
+    .number({ invalid_type_error: "La tasa manual BCV debe ser un número." })
+    .positive("La tasa manual BCV debe ser mayor a cero.")
+    .nullable()
+    .optional(),
+  consultaGratuitaActiva: z.boolean().optional(),
+  motivo: z
+    .string()
+    .trim()
+    .max(300, "El motivo no puede superar los 300 caracteres.")
+    .optional(),
+});
+
+/**
+ * Esquema completo para actualizar configuración global SaaS con validación de modo manual BCV.
+ */
+export const ZodConfigGlobalSchema = ZodConfigGlobalBaseSchema.refine(
+  (datos) =>
+    datos.bcvModo !== "MANUAL" ||
+    (typeof datos.bcvTasaManual === "number" && datos.bcvTasaManual > 0),
+  {
+    message: "Debes indicar una tasa BCV manual positiva cuando el modo es MANUAL.",
+    path: ["bcvTasaManual"],
+  }
+);
+
+/**
+ * Esquema parcial para actualizaciones incrementales de configuración global.
+ */
+export const ZodConfigGlobalParcialSchema = ZodConfigGlobalBaseSchema.partial().refine(
+  (datos) =>
+    datos.bcvModo !== "MANUAL" ||
+    (typeof datos.bcvTasaManual === "number" && datos.bcvTasaManual > 0),
+  {
+    message: "Debes indicar una tasa BCV manual positiva cuando el modo es MANUAL.",
+    path: ["bcvTasaManual"],
+  }
+);
+
+/**
+ * Esquema para creación o edición de campeonatos de surf.
+ */
+export const ZodEventoSchema = z
+  .object({
+    nombre: z
+      .string({ required_error: "El nombre del campeonato es obligatorio." })
+      .trim()
+      .min(3, "El nombre del evento debe tener al menos 3 caracteres.")
+      .max(150, "El nombre del evento no puede superar los 150 caracteres."),
+    slug: z
+      .string()
+      .trim()
+      .max(160, "El slug no puede superar los 160 caracteres.")
+      .optional(),
+    descripcion: z
+      .string()
+      .trim()
+      .max(2000, "La descripción no puede superar los 2000 caracteres.")
+      .optional()
+      .nullable(),
+    estado: z
+      .enum(["BORRADOR", "PROGRAMADO", "EN_CURSO", "FINALIZADO", "CANCELADO"], {
+        errorMap: () => ({ message: "Estado de campeonato inválido." }),
+      })
+      .default("BORRADOR"),
+    fechaInicio: z
+      .string({ required_error: "La fecha de inicio es obligatoria." })
+      .trim()
+      .min(8, "Ingresa una fecha de inicio válida (YYYY-MM-DD)."),
+    fechaFin: z
+      .string({ required_error: "La fecha de cierre es obligatoria." })
+      .trim()
+      .min(8, "Ingresa una fecha de cierre válida (YYYY-MM-DD)."),
+    playaId: z.string().trim().optional().nullable(),
+    zonaHoraria: z.string().trim().min(3).max(60).default("America/Caracas"),
+    publico: z.boolean().default(false),
+    formato: z
+      .enum(["ELIM_DIRECTA", "DOUBLE_ELIM", "ROUND_ROBIN"], {
+        errorMap: () => ({ message: "Formato de competición inválido." }),
+      })
+      .default("ELIM_DIRECTA"),
+    surfistasPorHeat: z.coerce
+      .number()
+      .int("La cantidad de surfistas por heat debe ser entera.")
+      .min(2, "Cada heat debe tener al menos 2 surfistas.")
+      .max(6, "Cada heat admite máximo 6 surfistas.")
+      .default(4),
+    avanzanPorHeat: z.coerce
+      .number()
+      .int("La cantidad de clasificados por heat debe ser entera.")
+      .min(1, "Debe avanzar al menos 1 surfista por heat.")
+      .max(3, "Pueden avanzar máximo 3 surfistas por heat.")
+      .default(2),
+    mejoresOlas: z.coerce
+      .number()
+      .int("Las mejores olas contabilizadas deben ser un número entero.")
+      .min(1, "Debe contabilizarse al menos 1 ola.")
+      .max(4, "Pueden contabilizarse máximo 4 olas.")
+      .default(2),
+    escalaMaxima: z.coerce
+      .number()
+      .min(1, "La escala máxima debe ser al menos 1.00.")
+      .max(100, "La escala máxima no puede superar 100.")
+      .default(10.0),
+    duracionHeatMin: z.coerce
+      .number()
+      .int("La duración del heat debe expresarse en minutos enteros.")
+      .min(5, "La duración mínima de un heat es 5 minutos.")
+      .max(60, "La duración máxima de un heat es 60 minutos.")
+      .default(20),
+    iframeLiveUrl: z
+      .string()
+      .trim()
+      .url("La URL de transmisión en vivo debe ser válida.")
+      .optional()
+      .nullable()
+      .or(z.literal("")),
+  })
+  .refine((datos) => datos.avanzanPorHeat < datos.surfistasPorHeat, {
+    message:
+      "La cantidad de surfistas que avanzan debe ser menor a los surfistas por heat.",
+    path: ["avanzanPorHeat"],
+  })
+  .refine((datos) => datos.fechaFin >= datos.fechaInicio, {
+    message: "La fecha de finalización no puede ser anterior a la fecha de inicio.",
+    path: ["fechaFin"],
+  });
+
+/**
+ * Esquema para registrar o editar un surfista dentro de un cliente.
+ */
+export const ZodSurfistaSchema = z.object({
+  nombre: z
+    .string({ required_error: "El nombre del surfista es obligatorio." })
+    .trim()
+    .min(2, "El nombre debe tener al menos 2 caracteres.")
+    .max(80, "El nombre no puede superar los 80 caracteres."),
+  apellido: z
+    .string({ required_error: "El apellido del surfista es obligatorio." })
+    .trim()
+    .min(2, "El apellido debe tener al menos 2 caracteres.")
+    .max(80, "El apellido no puede superar los 80 caracteres."),
+  fechaNacimiento: z
+    .string()
+    .trim()
+    .max(20, "Fecha de nacimiento inválida.")
+    .optional()
+    .nullable(),
+  genero: z.enum(["VARONES", "DAMAS", "MIXTO"], {
+    errorMap: () => ({ message: "Selecciona un género deportivo válido." }),
+  }),
+  nacionalidad: z
+    .string()
+    .trim()
+    .min(2, "Indica la nacionalidad.")
+    .max(40)
+    .default("VE"),
+  clubId: z.string().trim().optional().nullable(),
+  fotoUrl: z
+    .string()
+    .trim()
+    .url("La URL de la foto debe ser válida.")
+    .optional()
+    .nullable()
+    .or(z.literal("")),
+  ranking: z.coerce
+    .number()
+    .int("El ranking debe ser un número entero.")
+    .positive("El ranking debe ser mayor a cero.")
+    .optional()
+    .nullable(),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email("El correo del surfista no es válido.")
+    .optional()
+    .nullable()
+    .or(z.literal("")),
+  telefono: z.string().trim().max(30).optional().nullable(),
+  documento: z.string().trim().max(40).optional().nullable(),
+  activo: z.boolean().default(true),
+});
+
+/**
+ * Esquema para registrar o editar el puntaje de una ola por parte de un juez.
+ */
+export const ZodOlaSchema = z.object({
+  heatSurfistaId: z
+    .string({ required_error: "El participante del heat es obligatorio." })
+    .trim()
+    .min(1, "Identificador de surfista en heat inválido."),
+  numero: z.coerce
+    .number({ invalid_type_error: "El número de ola debe ser un entero." })
+    .int("El número de ola debe ser entero.")
+    .min(1, "El número de ola debe ser mayor o igual a 1.")
+    .max(30, "Se admite un máximo de 30 olas por heat."),
+  puntaje: z.coerce
+    .number({ invalid_type_error: "El puntaje de la ola debe ser numérico." })
+    .min(0, "El puntaje mínimo es 0.00.")
+    .max(10, "El puntaje estándar máximo por ola es 10.00."),
+  prioridad: z.boolean().default(false),
+  interferencia: z.boolean().default(false),
+  comentario: z
+    .string()
+    .trim()
+    .max(300, "El comentario no puede superar los 300 caracteres.")
+    .optional()
+    .nullable(),
+});
+
+/**
+ * Esquema administrativo para crear o editar usuarios desde SUPER_ADMIN o ADMIN_CLIENTE.
+ */
+export const ZodUsuarioAdminSchema = z.object({
+  nombre: z
+    .string({ required_error: "El nombre del usuario es obligatorio." })
+    .trim()
+    .min(2, "El nombre debe tener al menos 2 caracteres.")
+    .max(100, "El nombre no puede superar los 100 caracteres."),
+  email: z
+    .string({ required_error: "El correo electrónico es obligatorio." })
+    .trim()
+    .toLowerCase()
+    .email("Ingresa un correo electrónico válido.")
+    .max(150),
+  username: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(2, "El nombre de usuario debe tener al menos 2 caracteres.")
+    .max(50, "El nombre de usuario no puede superar los 50 caracteres.")
+    .regex(
+      /^[a-z0-9._-]+$/,
+      "El nombre de usuario solo admite letras, números, puntos, guiones y guion bajo."
+    )
+    .optional()
+    .nullable()
+    .or(z.literal("")),
+  rol: z.enum(["SUPER_ADMIN", "ADMIN_CLIENTE", "ORGANIZADOR", "JUEZ", "LECTOR"], {
+    errorMap: () => ({ message: "Rol de usuario no válido." }),
+  }),
+  clienteId: z.string().trim().optional().nullable(),
+  telefono: z.string().trim().max(30).optional().nullable(),
+  password: z
+    .string()
+    .min(8, "La contraseña temporal debe tener al menos 8 caracteres.")
+    .max(120)
+    .optional()
+    .or(z.literal("")),
+  activo: z.boolean().default(true),
+  passwordDebeCambiar: z.boolean().default(false),
+  motivo: z.string().trim().max(300).optional(),
+});
+
+/**
+ * Esquema administrativo para crear o editar organizaciones clientes desde SUPER_ADMIN.
+ */
+export const ZodClienteAdminSchema = z.object({
+  nombre: z
+    .string({ required_error: "El nombre del cliente es obligatorio." })
+    .trim()
+    .min(2, "El nombre del cliente debe tener al menos 2 caracteres.")
+    .max(120, "El nombre del cliente no puede superar los 120 caracteres."),
+  slug: z
+    .string()
+    .trim()
+    .max(140)
+    .optional(),
+  tipo: z.enum(["FEDERACION", "CLUB", "ORGANIZADOR_INDEPENDIENTE"], {
+    errorMap: () => ({ message: "Tipo de organización inválido." }),
+  }),
+  pais: z.string().trim().min(2, "El país es obligatorio.").max(60).default("VE"),
+  emailContacto: z
+    .string({ required_error: "El correo de contacto es obligatorio." })
+    .trim()
+    .toLowerCase()
+    .email("El correo de contacto no es válido."),
+  telefonoContacto: z.string().trim().max(30).optional().nullable(),
+  planId: z.string().trim().optional().nullable(),
+  temporadaPlan: z
+    .enum(["GRATUITO", "ANUAL", "TRIANUAL"], {
+      errorMap: () => ({ message: "Temporada de plan inválida." }),
+    })
+    .default("GRATUITO"),
+  estadoSuscripcion: z
+    .enum(
+      ["CONSULTA_GRATUITA", "PENDIENTE_PAGO", "ACTIVO", "VENCIDO", "SUSPENDIDO"],
+      {
+        errorMap: () => ({ message: "Estado de suscripción inválido." }),
+      }
+    )
+    .default("CONSULTA_GRATUITA"),
+  suscripcionInicioAt: z.string().trim().optional().nullable(),
+  suscripcionFinAt: z.string().trim().optional().nullable(),
+  activo: z.boolean().default(true),
+  motivo: z.string().trim().max(300).optional(),
+});
+
+export type LoginInput = z.infer<typeof ZodLoginSchema>;
+export type RegistroInput = z.infer<typeof ZodRegistroSchema>;
+export type CambiarPasswordInput = z.infer<typeof ZodCambiarPasswordSchema>;
+export type DeclaracionPagoInput = z.infer<typeof ZodDeclaracionPagoSchema>;
+export type ConfigGlobalInput = z.infer<typeof ZodConfigGlobalSchema>;
+export type ConfigGlobalParcialInput = z.infer<typeof ZodConfigGlobalParcialSchema>;
+export type EventoInput = z.infer<typeof ZodEventoSchema>;
+export type SurfistaInput = z.infer<typeof ZodSurfistaSchema>;
+export type OlaInput = z.infer<typeof ZodOlaSchema>;
+export type UsuarioAdminInput = z.infer<typeof ZodUsuarioAdminSchema>;
+export type ClienteAdminInput = z.infer<typeof ZodClienteAdminSchema>;

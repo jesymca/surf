@@ -1,0 +1,467 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   SISTEMAS JH — PUERTO SURF
+   Tokens Tailwind CSS v4, Paleta Océano Marino, Curvas Emil Kowalski,
+   Scroll Craft y componentes accesibles base.
+   ========================================================================== */
+
+@theme {
+  /* Paleta Océano Marino */
+  --color-ocean: #0a1f3c;
+  --color-ocean-deep: #061429;
+  --color-ocean-light: #1a3a5c;
+  --color-foam: #e8f1f5;
+  --color-foam-dark: #c5d8e0;
+  --color-sand: #f4e9d4;
+  --color-sand-light: #faf3e3;
+  --color-sun: #f5b942;
+  --color-sun-dark: #d99a2b;
+  --color-coral: #ec3d45;
+
+  /* Tipografías cargadas con next/font/google */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-poppins), var(--font-inter), ui-sans-serif, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root {
+  /* Variables semánticas de superficie y contraste */
+  --color-fondo: #e8f1f5;
+  --color-superficie: #ffffff;
+  --color-texto: #0a1f3c;
+  --color-texto-suave: #475569;
+  --color-borde: #c5d8e0;
+  --color-acento: #f5b942;
+  --color-acento-hover: #d99a2b;
+  --color-acento-contraste: #061429;
+  --color-backdrop: rgba(6, 20, 41, 0.62);
+
+  /* Estados semánticos con contraste accesible WCAG AA */
+  --color-exito: #15803d;
+  --color-error: #b91c1c;
+  --color-aviso: #b45309;
+
+  /* Curvas físicas de animación (Filosofía Emil Kowalski) */
+  --curva-suave: cubic-bezier(0.22, 1, 0.36, 1);
+  --curva-agil: cubic-bezier(0.16, 1, 0.3, 1);
+  --curva-elastica: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* Duraciones reales */
+  --duracion-micro: 160ms;
+  --duracion-media: 280ms;
+  --duracion-entrada: 480ms;
+
+  /* Radios, ancho de drawer y capas */
+  --radio-sm: 6px;
+  --radio-md: 12px;
+  --radio-lg: 18px;
+  --ancho-drawer: min(320px, 86vw);
+  --z-drawer: 1000;
+  --z-modal: 1100;
+  --z-toast: 1200;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--color-fondo);
+    color: var(--color-texto);
+  }
+
+  body {
+    background-color: var(--color-fondo);
+    color: var(--color-texto);
+    font-family: var(--font-sans);
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-acento);
+    outline-offset: 3px;
+  }
+}
+
+/* ==========================================================================
+   ACCESIBILIDAD: SALTAR AL CONTENIDO PRINCIPAL Y RESPUESTA TÁCTIL
+   ========================================================================== */
+
+.saltar-contenido {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  z-index: 9999;
+  padding: 12px 18px;
+  background: var(--color-acento);
+  color: var(--color-acento-contraste);
+  border-radius: var(--radio-sm);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.875rem;
+  text-decoration: none;
+  box-shadow: 0 10px 24px rgba(6, 20, 41, 0.25);
+}
+
+.saltar-contenido:focus {
+  left: 16px;
+  top: 16px;
+}
+
+.boton-tactil {
+  transition:
+    transform var(--duracion-micro) var(--curva-agil),
+    background-color var(--duracion-micro) var(--curva-agil),
+    border-color var(--duracion-micro) var(--curva-agil),
+    color var(--duracion-micro) var(--curva-agil),
+    box-shadow var(--duracion-micro) var(--curva-agil),
+    opacity var(--duracion-micro) var(--curva-agil);
+}
+
+.boton-tactil:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* ==========================================================================
+   SCROLL CRAFT: REVELADO PROGRESIVO DE CAPAS SIN SECUESTRO DE SCROLL
+   ========================================================================== */
+
+.revelar-scroll {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity var(--duracion-entrada) var(--curva-suave),
+    transform var(--duracion-entrada) var(--curva-suave);
+  will-change: opacity, transform;
+}
+
+.revelar-scroll.es-visible {
+  opacity: 1;
+  transform: translateY(0);
+  will-change: auto;
+}
+
+/* ==========================================================================
+   NAVIGATION DRAWER / OFF-CANVAS SLIDE-OVER (MENÚ MÓVIL ACCESIBLE)
+   ========================================================================== */
+
+body.drawer-abierto {
+  overflow: hidden;
+}
+
+.hamburger-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid rgba(232, 241, 245, 0.24);
+  border-radius: var(--radio-sm);
+  background: rgba(26, 58, 92, 0.55);
+  color: #ffffff;
+  cursor: pointer;
+  transition:
+    transform var(--duracion-micro) var(--curva-agil),
+    background-color var(--duracion-micro) var(--curva-agil),
+    border-color var(--duracion-micro) var(--curva-agil);
+}
+
+.hamburger-btn:hover {
+  background: #1a3a5c;
+  border-color: rgba(245, 185, 66, 0.65);
+}
+
+.hamburger-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-drawer);
+  background: var(--color-backdrop);
+  backdrop-filter: blur(3px);
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    opacity var(--duracion-media) var(--curva-suave),
+    visibility 0s linear var(--duracion-media);
+}
+
+.drawer-backdrop.es-activo {
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+  transition:
+    opacity var(--duracion-media) var(--curva-suave),
+    visibility 0s linear 0s;
+}
+
+.navigation-drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: calc(var(--z-drawer) + 1);
+  width: var(--ancho-drawer);
+  max-width: 100vw;
+  background: #0a1f3c;
+  color: #e8f1f5;
+  border-right: 1px solid #1a3a5c;
+  box-shadow: 0 24px 48px rgba(6, 20, 41, 0.42);
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  overflow-y: auto;
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition:
+    transform var(--duracion-media) var(--curva-suave),
+    visibility 0s linear var(--duracion-media);
+}
+
+.navigation-drawer--derecha {
+  left: auto;
+  right: 0;
+  border-right: none;
+  border-left: 1px solid #1a3a5c;
+  transform: translateX(100%);
+}
+
+.navigation-drawer.es-activo {
+  transform: translateX(0);
+  visibility: visible;
+  transition:
+    transform var(--duracion-media) var(--curva-suave),
+    visibility 0s linear 0s;
+}
+
+/* ==========================================================================
+   CAMPO DE CONTRASEÑA CON BOTÓN OJO OBLIGATORIO
+   ========================================================================== */
+
+.campo-contrasena {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.campo-contrasena__input {
+  width: 100%;
+  padding-inline-end: 3rem;
+}
+
+.campo-contrasena__toggle {
+  position: absolute;
+  inset-inline-end: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 6px;
+  border: none;
+  border-radius: var(--radio-sm);
+  background: transparent;
+  color: #475569;
+  cursor: pointer;
+  transition:
+    color var(--duracion-micro) var(--curva-agil),
+    background-color var(--duracion-micro) var(--curva-agil),
+    transform var(--duracion-micro) var(--curva-agil);
+}
+
+.campo-contrasena__toggle:hover {
+  color: #0a1f3c;
+  background: rgba(197, 216, 224, 0.45);
+}
+
+.campo-contrasena__toggle:active:not(:disabled) {
+  transform: translateY(-50%) scale(0.95);
+}
+
+/* ==========================================================================
+   TOASTS Y MODALES ACCESIBLES (REEMPLAZO DE alert/confirm/prompt)
+   ========================================================================== */
+
+.toast-contenedor {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(390px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radio-md);
+  border: 1px solid var(--color-borde);
+  border-left: 4px solid #1a3a5c;
+  background: var(--color-superficie);
+  color: var(--color-texto);
+  box-shadow: 0 14px 32px rgba(6, 20, 41, 0.16);
+  animation: toastEntrada var(--duracion-media) var(--curva-agil);
+}
+
+.toast--exito {
+  border-left-color: var(--color-exito);
+}
+
+.toast--error {
+  border-left-color: #ec3d45;
+}
+
+.toast--aviso {
+  border-left-color: #d99a2b;
+}
+
+.toast--info {
+  border-left-color: #1a3a5c;
+}
+
+@keyframes toastEntrada {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--color-backdrop);
+  backdrop-filter: blur(4px);
+  animation: backdropEntrada var(--duracion-media) var(--curva-suave);
+}
+
+.modal-dialogo {
+  width: 100%;
+  max-width: 460px;
+  padding: 24px;
+  border-radius: var(--radio-lg);
+  border: 1px solid var(--color-borde);
+  background: var(--color-superficie);
+  color: var(--color-texto);
+  box-shadow: 0 24px 56px rgba(6, 20, 41, 0.28);
+  animation: modalEntrada var(--duracion-media) var(--curva-suave);
+}
+
+@keyframes backdropEntrada {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalEntrada {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ==========================================================================
+   TABLAS RESPONSIVE EN MÓVILES (< 768px)
+   ========================================================================== */
+
+.tabla-contenedor {
+  width: 100%;
+  overflow-x: auto;
+}
+
+@media (max-width: 767px) {
+  .tabla-responsive thead {
+    display: none;
+  }
+
+  .tabla-responsive,
+  .tabla-responsive tbody,
+  .tabla-responsive tr,
+  .tabla-responsive td {
+    display: block;
+    width: 100%;
+  }
+
+  .tabla-responsive tr {
+    margin-bottom: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--color-borde);
+    border-radius: var(--radio-md);
+    background: var(--color-superficie);
+  }
+
+  .tabla-responsive td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--color-borde);
+    text-align: right;
+  }
+
+  .tabla-responsive td:last-child {
+    border-bottom: none;
+  }
+
+  .tabla-responsive td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: var(--color-texto-suave);
+    text-align: left;
+  }
+}
+
+/* ==========================================================================
+   RESPETO OBLIGATORIO A PREFERS-REDUCED-MOTION
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .revelar-scroll {
+    opacity: 1;
+    transform: none;
+  }
+}

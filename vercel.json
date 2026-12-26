@@ -1,0 +1,14 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/daily",
+      "schedule": "0 6 * * *"
+    }
+  ],
+  "functions": {
+    "app/api/eventos/[id]/pdfs/[tipo]/route.ts": {
+      "memory": 1024,
+      "maxDuration": 30
+    }
+  }
+}

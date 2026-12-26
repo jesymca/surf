@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Logo SISTEMAS JH — Puerto Surf">
+  <title>Logo SISTEMAS JH — Puerto Surf</title>
+  <defs>
+    <linearGradient id="oceanoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1a3a5c" />
+      <stop offset="45%" stop-color="#0a1f3c" />
+      <stop offset="100%" stop-color="#061429" />
+    </linearGradient>
+    <linearGradient id="solGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f5b942" />
+      <stop offset="100%" stop-color="#d99a2b" />
+    </linearGradient>
+    <clipPath id="escudoClip">
+      <rect x="4" y="4" width="120" height="120" rx="28" />
+    </clipPath>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#oceanoGrad)" stroke="#f5b942" stroke-width="3" />
+  <g clip-path="url(#escudoClip)">
+    <circle cx="92" cy="36" r="18" fill="url(#solGrad)" />
+    <path d="M92 14 A22 22 0 0 1 114 36" fill="none" stroke="#f5b942" stroke-width="2" stroke-opacity="0.35" stroke-linecap="round" />
+    <path d="M4 86 C26 70, 50 92, 78 74 C96 62, 112 68, 124 76 L124 124 L4 124 Z" fill="#1a3a5c" opacity="0.85" />
+    <path d="M4 94 C24 78, 46 98, 72 82 C88 72, 102 68, 116 74 C103 78, 92 86, 78 96 C54 112, 26 98, 4 106 Z" fill="#e8f1f5" />
+    <path d="M4 109 C28 100, 56 116, 84 102 C100 94, 114 96, 124 102 L124 124 L4 124 Z" fill="#061429" opacity="0.65" />
+  </g>
+  <text x="20" y="61" fill="#e8f1f5" font-family="Poppins, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="38" font-weight="800" letter-spacing="-1.5">JH</text>
+  <rect x="22" y="72" width="44" height="4" rx="2" fill="#f5b942" />
+</svg>

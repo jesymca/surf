@@ -1,0 +1,229 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import {
+  ArrowRight,
+  Award,
+  Building2,
+  CalendarDays,
+  ChevronRight,
+  Flag,
+  User,
+} from "lucide-react";
+import { BadgeEstado } from "@/components/ui/BadgeEstado";
+import { formatearFechaSinDesfase } from "@/components/public/LycraChip";
+import { getSurfistaPublico } from "@/lib/queries/buscador";
+
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ surfistaId: string }>;
+}): Promise<Metadata> {
+  const { surfistaId } = await params;
+  const surfista = await getSurfistaPublico(surfistaId);
+
+  if (!surfista) {
+    return {
+      title: "Surfista no encontrado",
+      robots: { index: false, follow: false },
+    };
+  }
+
+  return {
+    title: surfista.nombreCompleto,
+    description: `Perfil deportivo público e historial en campeonatos de ${surfista.nombreCompleto}.`,
+  };
+}
+
+/**
+ * Perfil público del surfista sin exposición de datos personales sensibles.
+ */
+export default async function SurfistaPublicoPage({
+  params,
+}: {
+  params: Promise<{ surfistaId: string }>;
+}) {
+  const { surfistaId } = await params;
+  const surfista = await getSurfistaPublico(surfistaId);
+
+  if (!surfista) {
+    notFound();
+  }
+
+  const iniciales = `${surfista.nombre.charAt(0)}${surfista.apellido.charAt(0)}`.toUpperCase();
+  const fotoSegura =
+    surfista.fotoUrl && surfista.fotoUrl.startsWith("https://")
+      ? surfista.fotoUrl
+      : null;
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-8 px-4 py-10 sm:px-6 lg:px-8">
+      <nav
+        aria-label="Ruta de navegación"
+        className="flex items-center gap-1.5 text-xs font-medium text-slate-600"
+      >
+        <Link href="/" className="hover:text-ocean hover:underline">
+          Inicio
+        </Link>
+        <ChevronRight className="size-3.5" aria-hidden="true" />
+        <Link href="/buscar" className="hover:text-ocean hover:underline">
+          Surfistas
+        </Link>
+        <ChevronRight className="size-3.5" aria-hidden="true" />
+        <span className="truncate font-semibold text-ocean">
+          {surfista.nombreCompleto}
+        </span>
+      </nav>
+
+      {/* Cabecera del atleta */}
+      <header className="rounded-2xl bg-ocean p-6 text-white shadow-lg sm:p-8">
+        <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-4">
+            {fotoSegura ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={fotoSegura}
+                alt={surfista.nombreCompleto}
+                width={72}
+                height={72}
+                className="size-18 shrink-0 rounded-2xl border-2 border-sun object-cover"
+              />
+            ) : (
+              <div className="flex size-18 shrink-0 items-center justify-center rounded-2xl border-2 border-sun bg-ocean-deep font-display text-2xl font-extrabold text-sun">
+                {iniciales || <User className="size-8" aria-hidden="true" />}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-md bg-ocean-light px-2.5 py-0.5 font-mono text-xs font-bold text-sun">
+                  {surfista.genero}
+                </span>
+                {surfista.ranking ? (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-sun px-2.5 py-0.5 font-mono text-xs font-bold text-ocean-deep">
+                    <Award className="size-3.5" aria-hidden="true" />
+                    <span>Ranking #{surfista.ranking}</span>
+                  </span>
+                ) : null}
+              </div>
+
+              <h1 className="font-display text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+                {surfista.nombreCompleto}
+              </h1>
+
+              <p className="text-xs text-foam-dark">
+                Organización: {surfista.organizacion.nombre}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-3 text-xs">
+            {surfista.nacionalidad ? (
+              <div className="inline-flex items-center gap-2 rounded-xl border border-ocean-light bg-ocean-deep/70 px-3.5 py-2">
+                <Flag className="size-4 text-sun" aria-hidden="true" />
+                <span>Nacionalidad: {surfista.nacionalidad}</span>
+              </div>
+            ) : null}
+
+            {surfista.club ? (
+              <Link
+                href={`/clubes/${surfista.club.id}`}
+                className="boton-tactil inline-flex items-center gap-2 rounded-xl border border-sun/45 bg-ocean-deep/70 px-3.5 py-2 font-semibold text-sun hover:bg-ocean-deep"
+              >
+                <Building2 className="size-4" aria-hidden="true" />
+                <span>
+                  {surfista.club.nombre}
+                  {surfista.club.abreviatura
+                    ? ` (${surfista.club.abreviatura})`
+                    : ""}
+                </span>
+              </Link>
+            ) : null}
+          </div>
+        </div>
+      </header>
+
+      {/* Historial de participaciones públicas */}
+      <section aria-labelledby="titulo-historial-surfista" className="space-y-4">
+        <h2
+          id="titulo-historial-surfista"
+          className="font-display text-xl font-bold text-ocean"
+        >
+          Participaciones en campeonatos públicos
+        </h2>
+
+        {surfista.participaciones.length === 0 ? (
+          <div className="rounded-2xl border border-foam-dark bg-white p-8 text-center text-sm text-slate-600">
+            Este atleta aún no registra participaciones en campeonatos públicos
+            publicados.
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-2xl border border-foam-dark bg-white shadow-xs">
+            <div className="tabla-contenedor">
+              <table className="tabla-responsive w-full border-collapse text-sm">
+                <thead>
+                  <tr className="border-b-2 border-foam-dark bg-ocean text-left text-xs font-bold text-white uppercase">
+                    <th className="px-4 py-3.5">Campeonato</th>
+                    <th className="px-4 py-3.5">Categoría</th>
+                    <th className="px-4 py-3.5">Dorsal / Seed</th>
+                    <th className="px-4 py-3.5">Estado</th>
+                    <th className="px-4 py-3.5 text-right">Detalle</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-foam-dark/70">
+                  {surfista.participaciones.map((p) => (
+                    <tr key={p.id} className="hover:bg-foam/40">
+                      <td data-label="Campeonato" className="px-4 py-3.5">
+                        <Link
+                          href={`/eventos/${p.evento.slug || p.evento.id}`}
+                          className="font-display font-bold text-ocean hover:underline"
+                        >
+                          {p.evento.nombre}
+                        </Link>
+                        <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-600">
+                          <CalendarDays className="size-3.5" aria-hidden="true" />
+                          <span>
+                            {formatearFechaSinDesfase(p.evento.fechaInicio)}
+                          </span>
+                        </p>
+                      </td>
+                      <td data-label="Categoría" className="px-4 py-3.5">
+                        <span className="mr-1.5 rounded bg-foam px-1.5 py-0.5 font-mono text-[11px] font-bold text-ocean">
+                          {p.categoria.disciplina.codigo}
+                        </span>
+                        <span className="font-medium text-ocean">
+                          {p.categoria.nombre}
+                        </span>
+                      </td>
+                      <td
+                        data-label="Dorsal / Seed"
+                        className="px-4 py-3.5 font-mono text-xs font-bold text-ocean"
+                      >
+                        {p.dorsal ? `#${p.dorsal}` : "--"}
+                        {p.seed ? ` · Seed ${p.seed}` : ""}
+                      </td>
+                      <td data-label="Estado" className="px-4 py-3.5">
+                        <BadgeEstado estado={p.evento.estado} tamano="sm" />
+                      </td>
+                      <td data-label="Detalle" className="px-4 py-3.5 text-right">
+                        <Link
+                          href={`/eventos/${p.evento.slug || p.evento.id}`}
+                          className="inline-flex items-center gap-1 font-semibold text-ocean hover:text-ocean-light hover:underline"
+                        >
+                          <span>Ver evento</span>
+                          <ArrowRight className="size-3.5" aria-hidden="true" />
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

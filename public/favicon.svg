@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SISTEMAS JH — Puerto Surf">
+  <title>SISTEMAS JH — Puerto Surf</title>
+  <style>
+    .fondo { fill: #0a1f3c; stroke: #1a3a5c; }
+    .sol { fill: #f5b942; }
+    .ola-alta { fill: #e8f1f5; }
+    .ola-media { fill: #1a3a5c; }
+    .monograma { fill: #e8f1f5; }
+    @media (prefers-color-scheme: dark) {
+      .fondo { fill: #0d274b; stroke: #f5b942; }
+      .ola-media { fill: #264f7a; }
+      .monograma { fill: #ffffff; }
+    }
+  </style>
+  <rect class="fondo" x="2" y="2" width="60" height="60" rx="14" stroke-width="2" />
+  <circle class="sol" cx="46" cy="20" r="8" />
+  <path class="ola-media" d="M6 42 C16 34, 28 45, 40 37 C48 32, 54 35, 58 38 L58 50 C58 54.4 54.4 58 50 58 L14 58 C9.6 58 6 54.4 6 50 Z" />
+  <path class="ola-alta" d="M6 46 C15 39, 25 49, 36 41 C43 36, 48 35, 54 37 C48 40, 44 44, 38 48 C27 55, 16 49, 6 52 Z" />
+  <text class="monograma" x="12" y="34" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="22" font-weight="800" letter-spacing="-1">JH</text>
+</svg>
