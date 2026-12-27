@@ -20,11 +20,15 @@ import {
   asociarCategoriaEventoGlobalAction,
   asignarSurfistaAHeatGlobalAction,
   eliminarCategoriaGlobalAction,
+  eliminarClubDefinitivoGlobalAction,
   eliminarClubGlobalAction,
+  eliminarEventoDefinitivoGlobalAction,
   eliminarHeatGlobalAction,
   eliminarORestaurarEventoGlobalAction,
   eliminarOlaSuperAdminAction,
+  eliminarPlayaDefinitivoGlobalAction,
   eliminarPlayaGlobalAction,
+  eliminarSurfistaDefinitivoGlobalAction,
   eliminarSurfistaGlobalAction,
   guardarCategoriaGlobalAction,
   guardarClubGlobalAction,
@@ -758,13 +762,37 @@ export function SuperAdminEventosClient({
                         router.refresh();
                       }
                     }}
-                    className="boton-tactil inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-foam-dark px-2.5 py-1 text-xs font-semibold text-coral hover:bg-coral/10"
+                    className="boton-tactil inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-amber-300 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50"
                   >
-                    {ev.deletedAt ? (
-                      <ArchiveRestore className="size-3.5" aria-hidden="true" />
-                    ) : (
-                      <Trash2 className="size-3.5" aria-hidden="true" />
-                    )}
+                    <ArchiveRestore className="size-3.5" aria-hidden="true" />
+                    <span>{ev.deletedAt ? "Restaurar" : "Archivar"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirmar({
+                        titulo: "Eliminar campeonato definitivamente",
+                        mensaje: `¿Confirmas eliminar permanentemente "${ev.nombre}"? Se borrarán sus heats, series, olas y flyer en R2. Esta acción no se puede deshacer.`,
+                        textoConfirmar: "Eliminar definitivamente",
+                        variante: "peligro",
+                      });
+                      if (!ok) return;
+                      const res = await eliminarEventoDefinitivoGlobalAction(
+                        ev.id
+                      );
+                      if (!res.ok) toast.error(res.error);
+                      else {
+                        toast.exito(
+                          res.mensaje ?? "Campeonato eliminado definitivamente."
+                        );
+                        router.refresh();
+                      }
+                    }}
+                    className="boton-tactil inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-coral/35 px-2.5 py-1 text-xs font-semibold text-coral hover:bg-coral/10"
+                  >
+                    <Trash2 className="size-3.5" aria-hidden="true" />
+                    <span>Eliminar</span>
                   </button>
                 </div>
               </div>
@@ -803,26 +831,51 @@ export function SuperAdminEventosClient({
                       {p.region ? ` · ${p.region}` : ""}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmar({
-                        titulo: "Archivar playa",
-                        mensaje: `¿Archivar "${p.nombre}"?`,
-                        variante: "peligro",
-                      });
-                      if (!ok) return;
-                      const res = await eliminarPlayaGlobalAction(p.id);
-                      if (!res.ok) toast.error(res.error);
-                      else {
-                        toast.exito(res.mensaje ?? "Playa archivada.");
-                        router.refresh();
-                      }
-                    }}
-                    className="rounded p-1.5 text-coral hover:bg-coral/10"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirmar({
+                          titulo: "Archivar playa",
+                          mensaje: `¿Archivar "${p.nombre}"?`,
+                          variante: "peligro",
+                        });
+                        if (!ok) return;
+                        const res = await eliminarPlayaGlobalAction(p.id);
+                        if (!res.ok) toast.error(res.error);
+                        else {
+                          toast.exito(res.mensaje ?? "Playa archivada.");
+                          router.refresh();
+                        }
+                      }}
+                      title="Archivar playa"
+                      className="rounded p-1.5 text-amber-700 hover:bg-amber-50"
+                    >
+                      <ArchiveRestore className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirmar({
+                          titulo: "Eliminar playa definitivamente",
+                          mensaje: `¿Eliminar permanentemente la playa "${p.nombre}"?`,
+                          textoConfirmar: "Eliminar definitivamente",
+                          variante: "peligro",
+                        });
+                        if (!ok) return;
+                        const res = await eliminarPlayaDefinitivoGlobalAction(p.id);
+                        if (!res.ok) toast.error(res.error);
+                        else {
+                          toast.exito(res.mensaje ?? "Playa eliminada.");
+                          router.refresh();
+                        }
+                      }}
+                      title="Eliminar playa definitivamente"
+                      className="rounded p-1.5 text-coral hover:bg-coral/10"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -905,26 +958,51 @@ export function SuperAdminEventosClient({
                       {cl.abreviatura || "—"} · {cl.pais || "VE"}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await confirmar({
-                        titulo: "Archivar club",
-                        mensaje: `¿Archivar "${cl.nombre}"?`,
-                        variante: "peligro",
-                      });
-                      if (!ok) return;
-                      const res = await eliminarClubGlobalAction(cl.id);
-                      if (!res.ok) toast.error(res.error);
-                      else {
-                        toast.exito(res.mensaje ?? "Club archivado.");
-                        router.refresh();
-                      }
-                    }}
-                    className="rounded p-1.5 text-coral hover:bg-coral/10"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirmar({
+                          titulo: "Archivar club",
+                          mensaje: `¿Archivar "${cl.nombre}"?`,
+                          variante: "peligro",
+                        });
+                        if (!ok) return;
+                        const res = await eliminarClubGlobalAction(cl.id);
+                        if (!res.ok) toast.error(res.error);
+                        else {
+                          toast.exito(res.mensaje ?? "Club archivado.");
+                          router.refresh();
+                        }
+                      }}
+                      title="Archivar club"
+                      className="rounded p-1.5 text-amber-700 hover:bg-amber-50"
+                    >
+                      <ArchiveRestore className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await confirmar({
+                          titulo: "Eliminar club definitivamente",
+                          mensaje: `¿Eliminar permanentemente el club "${cl.nombre}"?`,
+                          textoConfirmar: "Eliminar definitivamente",
+                          variante: "peligro",
+                        });
+                        if (!ok) return;
+                        const res = await eliminarClubDefinitivoGlobalAction(cl.id);
+                        if (!res.ok) toast.error(res.error);
+                        else {
+                          toast.exito(res.mensaje ?? "Club eliminado.");
+                          router.refresh();
+                        }
+                      }}
+                      title="Eliminar club definitivamente"
+                      className="rounded p-1.5 text-coral hover:bg-coral/10"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -996,9 +1074,33 @@ export function SuperAdminEventosClient({
                                 router.refresh();
                               }
                             }}
-                            className="rounded-lg border border-foam-dark px-2 py-1 text-xs text-coral"
+                            title="Archivar surfista"
+                            className="rounded-lg border border-amber-300 px-2 py-1 text-xs text-amber-800 hover:bg-amber-50"
+                          >
+                            <ArchiveRestore className="size-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const ok = await confirmar({
+                                titulo: "Eliminar surfista definitivamente",
+                                mensaje: `¿Eliminar permanentemente a "${s.nombre} ${s.apellido}"? Se borrarán sus inscripciones y foto R2.`,
+                                textoConfirmar: "Eliminar definitivamente",
+                                variante: "peligro",
+                              });
+                              if (!ok) return;
+                              const res =
+                                await eliminarSurfistaDefinitivoGlobalAction(s.id);
+                              if (!res.ok) toast.error(res.error);
+                              else {
+                                toast.exito(res.mensaje ?? "Surfista eliminado.");
+                                router.refresh();
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-coral/35 px-2.5 py-1 text-xs font-semibold text-coral hover:bg-coral/5"
                           >
                             <Trash2 className="size-3.5" />
+                            <span>Eliminar</span>
                           </button>
                         </div>
                       </td>

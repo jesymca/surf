@@ -1,12 +1,23 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { KeyRound, Save, ShieldAlert, ShieldCheck, User } from "lucide-react";
+import {
+  ExternalLink,
+  KeyRound,
+  Save,
+  ShieldAlert,
+  ShieldCheck,
+  User,
+  Waves,
+} from "lucide-react";
 import {
   actualizarPerfilPropioAction,
   cambiarContrasenaPropiaAction,
+  habilitarPerfilSurfistaDesdeJuezAction,
 } from "@/app/(panel)/panel/perfil/actions";
+import { CampoDocumentoIdentidad } from "@/components/shared/CampoDocumentoIdentidad";
 import {
   FormularioFichaJurado,
   type FichaJuradoEditableDTO,
@@ -14,6 +25,11 @@ import {
 import { BadgeEstado } from "@/components/ui/BadgeEstado";
 import { CampoContrasena } from "@/components/ui/CampoContrasena";
 import { useToast } from "@/components/ui/ToastProvider";
+import {
+  descomponerDocumento,
+  formatearDocumentoIdentidad,
+  type TipoDocumentoIdentidad,
+} from "@/lib/surf/documentos";
 import { ETIQUETAS_ROL, formatearFechaHora } from "./tipos";
 import type { RolUsuario } from "@/types/next-auth";
 
@@ -29,6 +45,13 @@ export interface PerfilUsuarioDTO {
   ultimoLoginAt: string | null;
   clienteNombre: string | null;
   fichaJurado: FichaJuradoEditableDTO | null;
+  perfilSurfista?: {
+    id: string;
+    nombre: string;
+    apellido: string;
+    documento: string | null;
+    disciplinaPrincipal: string | null;
+  } | null;
 }
 
 /**
@@ -50,6 +73,64 @@ export function PerfilClient({ perfil }: { perfil: PerfilUsuarioDTO }) {
 
   const soloLectura = perfil.esDemo || perfil.rol === "DEMO";
   const esGoogleSinClave = perfil.authProvider === "google";
+
+  const partesNombre = perfil.nombre.trim().toUpperCase().split(/\s+/);
+  const docJurado = descomponerDocumento(perfil.fichaJurado?.documento);
+  const [surfNombre, setSurfNombre] = React.useState(partesNombre[0] ?? "");
+  const [surfApellido, setSurfApellido] = React.useState(
+    partesNombre.slice(1).join(" ") || "SURFISTA"
+  );
+  const [surfTipoDoc, setSurfTipoDoc] = React.useState<TipoDocumentoIdentidad>(
+    perfil.fichaJurado?.tipoDocumento ?? docJurado.tipo
+  );
+  const [surfNumDoc, setSurfNumDoc] = React.useState(docJurado.numero);
+  const [surfNacimiento, setSurfNacimiento] = React.useState("");
+  const [surfGenero, setSurfGenero] = React.useState<"VARONES" | "DAMAS" | "MIXTO">(
+    "VARONES"
+  );
+  const [surfPais, setSurfPais] = React.useState(
+    perfil.fichaJurado?.pais ?? "VENEZUELA"
+  );
+  const [surfEstado, setSurfEstado] = React.useState(
+    perfil.fichaJurado?.ciudad ?? "LA GUAIRA"
+  );
+  const [surfCiudad, setSurfCiudad] = React.useState(
+    perfil.fichaJurado?.ciudad ?? ""
+  );
+  const [surfDisciplina, setSurfDisciplina] = React.useState("TABLA CORTA");
+  const [activandoSurfista, setActivandoSurfista] = React.useState(false);
+
+  const manejarHabilitarSurfista = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const docFmt = formatearDocumentoIdentidad(surfTipoDoc, surfNumDoc);
+    if (!docFmt) {
+      toast.error("Ingresa tu cédula (V-/E-) o pasaporte para activar tu perfil deportivo.");
+      return;
+    }
+    setActivandoSurfista(true);
+    try {
+      const res = await habilitarPerfilSurfistaDesdeJuezAction({
+        nombre: surfNombre,
+        apellido: surfApellido,
+        fechaNacimiento: surfNacimiento,
+        genero: surfGenero,
+        tipoDocumento: surfTipoDoc,
+        documento: docFmt,
+        procedenciaPais: surfPais,
+        procedenciaEstado: surfEstado,
+        procedenciaCiudad: surfCiudad || null,
+        disciplinaPrincipal: surfDisciplina,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.exito(res.mensaje ?? "Perfil de Surfista habilitado.");
+      router.refresh();
+    } finally {
+      setActivandoSurfista(false);
+    }
+  };
 
   const manejarGuardarPerfil = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -356,6 +437,185 @@ export function PerfilClient({ perfil }: { perfil: PerfilUsuarioDTO }) {
             nombreUsuarioFallback={perfil.nombre}
             alGuardarExito={() => router.refresh()}
           />
+        </section>
+      ) : null}
+
+      {!soloLectura && perfil.rol === "JUEZ" ? (
+        <section className="rounded-2xl border border-ocean-light/30 bg-white p-5 shadow-xs space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-9 items-center justify-center rounded-xl bg-ocean text-sun">
+                <Waves className="size-4" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="font-display text-lg font-bold text-ocean">
+                  Participar como Surfista (Perfil Dual)
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Como Juez Oficial puedes habilitar tu ficha deportiva para competir en eventos.
+                  Por reglamento, nunca podrás puntuar un heat donde participes.
+                </p>
+              </div>
+            </div>
+            {perfil.perfilSurfista ? (
+              <BadgeEstado estado="ACTIVO" etiqueta="Perfil de Surfista Activo" />
+            ) : null}
+          </div>
+
+          {perfil.perfilSurfista ? (
+            <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-xs text-emerald-950 space-y-1">
+                <p className="font-bold uppercase">
+                  {perfil.perfilSurfista.nombre} {perfil.perfilSurfista.apellido}{" "}
+                  {perfil.perfilSurfista.documento
+                    ? `· ${perfil.perfilSurfista.documento}`
+                    : ""}
+                </p>
+                <p>
+                  Tu perfil deportivo ya está habilitado. El sistema bloqueará automáticamente cualquier heat donde compitas dentro de tu mesa de juez.
+                </p>
+              </div>
+              <Link
+                href="/panel/surfista"
+                className="boton-tactil inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-xl bg-ocean px-4 py-2 text-xs font-bold text-white hover:bg-ocean-deep"
+              >
+                <span>Ir a Mi Perfil de Surfista</span>
+                <ExternalLink className="size-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+          ) : (
+            <form onSubmit={manejarHabilitarSurfista} className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-ocean">
+                    Nombre *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={surfNombre}
+                    onChange={(e) => setSurfNombre(e.target.value.toUpperCase())}
+                    className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm uppercase text-ocean"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-ocean">
+                    Apellido *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={surfApellido}
+                    onChange={(e) => setSurfApellido(e.target.value.toUpperCase())}
+                    className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm uppercase text-ocean"
+                  />
+                </div>
+                <CampoDocumentoIdentidad
+                  idPrefijo="juez-surf-doc"
+                  label="Cédula (V-/E-) o Pasaporte *"
+                  tipo={surfTipoDoc}
+                  numero={surfNumDoc}
+                  alCambiarTipo={setSurfTipoDoc}
+                  alCambiarNumero={setSurfNumDoc}
+                />
+                <div className="space-y-1">
+                  <label
+                    htmlFor="juez-surf-dob"
+                    className="block text-xs font-bold text-ocean"
+                  >
+                    Fecha de nacimiento *
+                  </label>
+                  <input
+                    id="juez-surf-dob"
+                    type="date"
+                    required
+                    value={surfNacimiento}
+                    onChange={(e) => setSurfNacimiento(e.target.value)}
+                    className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm text-ocean"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-ocean">
+                    Rama
+                  </label>
+                  <select
+                    value={surfGenero}
+                    onChange={(e) =>
+                      setSurfGenero(e.target.value as "VARONES" | "DAMAS" | "MIXTO")
+                    }
+                    className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm text-ocean"
+                  >
+                    <option value="VARONES">VARONES</option>
+                    <option value="DAMAS">DAMAS</option>
+                    <option value="MIXTO">MIXTO</option>
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="juez-surf-estado"
+                    className="block text-xs font-bold text-ocean"
+                  >
+                    Procedencia (País / Estado * / Ciudad)
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={surfPais}
+                      onChange={(e) => setSurfPais(e.target.value.toUpperCase())}
+                      placeholder="PAÍS"
+                      className="w-full rounded-lg border border-foam-dark px-2 py-2 text-xs uppercase text-ocean"
+                    />
+                    <input
+                      id="juez-surf-estado"
+                      type="text"
+                      required
+                      value={surfEstado}
+                      onChange={(e) => setSurfEstado(e.target.value.toUpperCase())}
+                      placeholder="ESTADO *"
+                      className="w-full rounded-lg border border-foam-dark px-2 py-2 text-xs uppercase text-ocean"
+                    />
+                    <input
+                      type="text"
+                      value={surfCiudad}
+                      onChange={(e) => setSurfCiudad(e.target.value.toUpperCase())}
+                      placeholder="CIUDAD"
+                      className="w-full rounded-lg border border-foam-dark px-2 py-2 text-xs uppercase text-ocean"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-ocean">
+                    Disciplina principal
+                  </label>
+                  <input
+                    type="text"
+                    value={surfDisciplina}
+                    onChange={(e) => setSurfDisciplina(e.target.value.toUpperCase())}
+                    className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm uppercase text-ocean"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-foam/50 p-3">
+                <p className="text-xs text-slate-700">
+                  Nota: El sistema bloqueará automáticamente que puntúes heats donde participes como surfista.
+                </p>
+                <button
+                  type="submit"
+                  disabled={activandoSurfista}
+                  className="boton-tactil inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-sun px-5 py-2 text-xs font-bold text-ocean-deep hover:bg-sun-dark disabled:opacity-55"
+                >
+                  <Waves className="size-4" aria-hidden="true" />
+                  <span>
+                    {activandoSurfista
+                      ? "Habilitando..."
+                      : "Habilitar mi perfil de Surfista"}
+                  </span>
+                </button>
+              </div>
+            </form>
+          )}
         </section>
       ) : null}
     </div>

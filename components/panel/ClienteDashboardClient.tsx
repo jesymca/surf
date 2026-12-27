@@ -1,8 +1,11 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Award,
+  Building2,
   CalendarDays,
   CreditCard,
   ExternalLink,
@@ -11,6 +14,9 @@ import {
   Users,
   Waves,
 } from "lucide-react";
+import { actualizarRifClienteAction } from "@/app/(panel)/panel/cliente/actions";
+import { DialogoModal } from "@/components/ui/DialogoModal";
+import { useToast } from "@/components/ui/ToastProvider";
 import { useModalPagos } from "./PanelShell";
 import { BadgeEstado } from "@/components/ui/BadgeEstado";
 import { formatearFechaCorta } from "./tipos";
@@ -20,6 +26,7 @@ export interface ClienteDashboardProps {
     id: string;
     nombre: string;
     tipo: string;
+    rif: string | null;
     temporadaPlan: string;
     estadoSuscripcion: string;
     suscripcionInicioAt: string | null;
@@ -65,7 +72,32 @@ export function ClienteDashboardClient({
   eventosPropios,
   eventosPublicos,
 }: ClienteDashboardProps) {
+  const router = useRouter();
+  const toast = useToast();
   const { abrirModalPagos } = useModalPagos();
+  const [modalRif, setModalRif] = React.useState(false);
+  const [rifInput, setRifInput] = React.useState(cliente.rif ?? "");
+  const [guardandoRif, setGuardandoRif] = React.useState(false);
+
+  const manejarGuardarRif = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGuardandoRif(true);
+    try {
+      const res = await actualizarRifClienteAction({
+        clienteId: cliente.id,
+        rif: rifInput,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.exito(res.mensaje ?? "RIF actualizado.");
+      setModalRif(false);
+      router.refresh();
+    } finally {
+      setGuardandoRif(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -81,6 +113,10 @@ export function ClienteDashboardClient({
                 : cliente.temporadaPlan === "ANUAL"
                   ? "Temporada Anual"
                   : "Consulta Gratuita"}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 font-mono text-xs font-semibold text-foam">
+              <Building2 className="size-3.5" aria-hidden="true" />
+              RIF: {cliente.rif || "SIN REGISTRAR"}
             </span>
           </div>
           <h1 className="font-display text-2xl font-bold sm:text-3xl">
@@ -124,6 +160,18 @@ export function ClienteDashboardClient({
             <CreditCard className="size-4" aria-hidden="true" />
             <span>Facturación</span>
           </Link>
+
+          <button
+            type="button"
+            onClick={() => {
+              setRifInput(cliente.rif ?? "");
+              setModalRif(true);
+            }}
+            className="boton-tactil inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-foam-dark/35 bg-ocean-light/40 px-4 py-2 text-sm font-semibold text-white hover:bg-ocean-light"
+          >
+            <Building2 className="size-4" aria-hidden="true" />
+            <span>{cliente.rif ? "Editar RIF" : "Registrar RIF"}</span>
+          </button>
         </div>
       </div>
 
@@ -267,6 +315,50 @@ export function ClienteDashboardClient({
           )}
         </section>
       </div>
+
+      <DialogoModal
+        abierto={modalRif}
+        alCerrar={() => setModalRif(false)}
+        titulo="RIF de la organización"
+        descripcion="Mantén actualizado el Registro de Información Fiscal de tu federación o club."
+        tamano="md"
+      >
+        <form onSubmit={manejarGuardarRif} className="space-y-4">
+          <div className="space-y-1">
+            <label
+              htmlFor="cliente-rif-input"
+              className="block text-xs font-bold text-ocean"
+            >
+              Número de RIF *
+            </label>
+            <input
+              id="cliente-rif-input"
+              type="text"
+              required
+              value={rifInput}
+              onChange={(e) => setRifInput(e.target.value.toUpperCase())}
+              placeholder="Ej. J-12345678-9"
+              className="w-full rounded-lg border border-foam-dark bg-white px-3 py-2 text-sm font-mono uppercase text-ocean"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setModalRif(false)}
+              className="rounded-lg border border-foam-dark px-4 py-2 text-sm font-semibold text-ocean"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={guardandoRif}
+              className="rounded-lg bg-ocean px-5 py-2 text-sm font-bold text-white hover:bg-ocean-light disabled:opacity-60"
+            >
+              {guardandoRif ? "Guardando..." : "Guardar RIF"}
+            </button>
+          </div>
+        </form>
+      </DialogoModal>
     </div>
   );
 }

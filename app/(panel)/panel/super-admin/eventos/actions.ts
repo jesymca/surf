@@ -24,6 +24,8 @@ import {
   generarSlugEventoUnico,
   sincronizarTransmisionesEvento,
 } from "@/lib/services/ServicioEventosCompletos";
+import { ServicioEliminacionAdmin } from "@/lib/services/ServicioEliminacionAdmin";
+import { usuarioParticipaEnHeat } from "@/lib/services/ServicioPuntuacionVivo";
 import { consolidarPodioCategoria } from "@/lib/surf/podio";
 import { normalizarDocumentoLibre } from "@/lib/surf/documentos";
 import { COLORES_LYCRA, recalcularPuntajesHeat } from "@/lib/surf/puntajes";
@@ -384,6 +386,43 @@ export async function guardarPlayaGlobalAction(entrada: {
   }
 }
 
+export async function eliminarEventoDefinitivoGlobalAction(
+  eventoId: string
+): Promise<ResultadoAccion> {
+  try {
+    const admin = await requireRol("SUPER_ADMIN");
+    const antes = await db.query.eventos.findFirst({
+      where: eq(eventos.id, eventoId),
+    });
+    if (!antes) return { ok: false, error: "Campeonato no encontrado." };
+
+    await ServicioEliminacionAdmin.eliminarEventoDefinitivamente(eventoId);
+    await invalidarPdfs(eventoId);
+
+    await auditarAccionPanel({
+      usuario: admin,
+      clienteId: antes.clienteId,
+      accion: "ELIMINAR_DEFINITIVO_EVENTO_GLOBAL",
+      entidad: "eventos",
+      entidadId: eventoId,
+      datosAntes: antes,
+      datosDespues: null,
+      motivo: `Eliminación definitiva de campeonato "${antes.nombre}" desde Super Admin`,
+    });
+
+    revalidarTodoEventos();
+    return {
+      ok: true,
+      mensaje: `Campeonato "${antes.nombre}" eliminado definitivamente.`,
+    };
+  } catch (error) {
+    return manejarErrorAccion(
+      error,
+      "No se pudo eliminar definitivamente el campeonato."
+    );
+  }
+}
+
 export async function eliminarPlayaGlobalAction(
   playaId: string
 ): Promise<ResultadoAccion> {
@@ -416,6 +455,40 @@ export async function eliminarPlayaGlobalAction(
     return { ok: true, mensaje: "Playa archivada." };
   } catch (error) {
     return manejarErrorAccion(error, "No se pudo eliminar la playa.");
+  }
+}
+
+export async function eliminarPlayaDefinitivoGlobalAction(
+  playaId: string
+): Promise<ResultadoAccion> {
+  try {
+    const admin = await requireRol("SUPER_ADMIN");
+    const antes = await db.query.playas.findFirst({
+      where: eq(playas.id, playaId),
+    });
+    if (!antes) return { ok: false, error: "Playa no encontrada." };
+
+    await db
+      .update(eventos)
+      .set({ playaId: null })
+      .where(eq(eventos.playaId, playaId));
+    await db.delete(playas).where(eq(playas.id, playaId));
+
+    await auditarAccionPanel({
+      usuario: admin,
+      clienteId: antes.clienteId,
+      accion: "ELIMINAR_DEFINITIVO_PLAYA_GLOBAL",
+      entidad: "playas",
+      entidadId: playaId,
+      datosAntes: antes,
+      datosDespues: null,
+      motivo: `Eliminación definitiva de playa "${antes.nombre}" desde Super Admin`,
+    });
+
+    revalidarTodoEventos();
+    return { ok: true, mensaje: `Playa "${antes.nombre}" eliminada definitivamente.` };
+  } catch (error) {
+    return manejarErrorAccion(error, "No se pudo eliminar la playa definitivamente.");
   }
 }
 
@@ -686,6 +759,40 @@ export async function eliminarClubGlobalAction(
   }
 }
 
+export async function eliminarClubDefinitivoGlobalAction(
+  clubId: string
+): Promise<ResultadoAccion> {
+  try {
+    const admin = await requireRol("SUPER_ADMIN");
+    const antes = await db.query.clubes.findFirst({
+      where: eq(clubes.id, clubId),
+    });
+    if (!antes) return { ok: false, error: "Club no encontrado." };
+
+    await db
+      .update(surfistas)
+      .set({ clubId: null })
+      .where(eq(surfistas.clubId, clubId));
+    await db.delete(clubes).where(eq(clubes.id, clubId));
+
+    await auditarAccionPanel({
+      usuario: admin,
+      clienteId: antes.clienteId,
+      accion: "ELIMINAR_DEFINITIVO_CLUB_GLOBAL",
+      entidad: "clubes",
+      entidadId: clubId,
+      datosAntes: antes,
+      datosDespues: null,
+      motivo: `Eliminación definitiva de club "${antes.nombre}" desde Super Admin`,
+    });
+
+    revalidarTodoEventos();
+    return { ok: true, mensaje: `Club "${antes.nombre}" eliminado definitivamente.` };
+  } catch (error) {
+    return manejarErrorAccion(error, "No se pudo eliminar el club definitivamente.");
+  }
+}
+
 /* ==================== SURFISTAS E INSCRIPCIONES ==================== */
 
 export async function guardarSurfistaGlobalAction(entrada: {
@@ -882,6 +989,44 @@ export async function eliminarSurfistaGlobalAction(
   }
 }
 
+export async function eliminarSurfistaDefinitivoGlobalAction(
+  surfistaId: string
+): Promise<ResultadoAccion> {
+  try {
+    const admin = await requireRol("SUPER_ADMIN");
+    const antes = await db.query.surfistas.findFirst({
+      where: eq(surfistas.id, surfistaId),
+    });
+    if (!antes) return { ok: false, error: "Surfista no encontrado." };
+
+    await ServicioEliminacionAdmin.eliminarSurfistaDefinitivamente(surfistaId);
+
+    await auditarAccionPanel({
+      usuario: admin,
+      clienteId: antes.clienteId,
+      accion: "ELIMINAR_DEFINITIVO_SURFISTA_GLOBAL",
+      entidad: "surfistas",
+      entidadId: surfistaId,
+      datosAntes: antes,
+      datosDespues: null,
+      motivo: `Eliminación definitiva de surfista "${antes.nombre} ${antes.apellido}"`,
+    });
+
+    revalidarTodoEventos();
+    revalidatePath("/surfistas");
+    revalidatePath("/panel/super-admin/surfistas");
+    return {
+      ok: true,
+      mensaje: `Surfista "${antes.nombre} ${antes.apellido}" eliminado definitivamente.`,
+    };
+  } catch (error) {
+    return manejarErrorAccion(
+      error,
+      "No se pudo eliminar definitivamente el surfista."
+    );
+  }
+}
+
 export async function inscribirSurfistaGlobalAction(entrada: {
   eventoId: string;
   categoriaId: string;
@@ -951,6 +1096,13 @@ export async function guardarHeatGlobalAction(entrada: {
         where: eq(heats.id, entrada.heatId),
       });
       if (!antes) return { ok: false, error: "Heat no encontrado." };
+      if (d.juezId && (await usuarioParticipaEnHeat(d.juezId, entrada.heatId))) {
+        return {
+          ok: false,
+          error:
+            "Conflicto deportivo: el usuario elegido compite como surfista en este heat y no puede ser asignado como juez.",
+        };
+      }
 
       const [despues] = await db
         .update(heats)
@@ -1087,6 +1239,20 @@ export async function asignarSurfistaAHeatGlobalAction(entrada: {
       with: { eventoCategoria: { with: { evento: true } } },
     });
     if (!heat) return { ok: false, error: "Heat no encontrado." };
+
+    if (heat.juezId) {
+      const inscCheck = await db.query.inscripciones.findFirst({
+        where: eq(inscripciones.id, entrada.inscripcionId),
+        with: { surfista: { columns: { usuarioId: true } } },
+      });
+      if (inscCheck?.surfista?.usuarioId === heat.juezId) {
+        return {
+          ok: false,
+          error:
+            "Conflicto deportivo: el surfista inscrito es actualmente el juez asignado a este heat. Cambia el juez del heat antes de incluirlo.",
+        };
+      }
+    }
 
     const [creado] = await db
       .insert(heatSurfistas)

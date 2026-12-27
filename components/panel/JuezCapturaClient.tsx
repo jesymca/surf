@@ -47,6 +47,7 @@ export interface HeatJuezDTO {
   avanzanPorHeat: number;
   escalaMaxima: number;
   bloqueadoParaUsuario: boolean;
+  conflictoPropioParticipante?: boolean;
   surfistas: Array<{
     heatSurfistaId: string;
     inscripcionId: string;
@@ -311,15 +312,35 @@ export function JuezCapturaClient({ heat }: { heat: HeatJuezDTO }) {
       </div>
 
       {heat.bloqueadoParaUsuario ? (
-        <div className="flex items-start gap-3 rounded-2xl border border-sun-dark/45 bg-sand-light p-4 text-sm text-ocean">
+        <div
+          className={cn(
+            "flex items-start gap-3 rounded-2xl border p-4 text-sm",
+            heat.conflictoPropioParticipante
+              ? "border-coral/40 bg-coral/10 text-coral-dark"
+              : "border-sun-dark/45 bg-sand-light text-ocean"
+          )}
+        >
           <Lock
-            className="mt-0.5 size-5 shrink-0 text-sun-dark"
+            className={cn(
+              "mt-0.5 size-5 shrink-0",
+              heat.conflictoPropioParticipante ? "text-coral" : "text-sun-dark"
+            )}
             aria-hidden="true"
           />
           <p>
-            Este heat se encuentra <strong>FINALIZADO</strong> y cerrado para
-            jueces. Si requieres corregir una ola, solicita reapertura al
-            organizador o administrador.
+            {heat.conflictoPropioParticipante ? (
+              <>
+                <strong>Compites como surfista en este heat.</strong> Por
+                imparcialidad oficial no puedes ser tu propio juez ni puntuar,
+                iniciar o cerrar este heat.
+              </>
+            ) : (
+              <>
+                Este heat se encuentra <strong>FINALIZADO</strong> y cerrado
+                para jueces. Si requieres corregir una ola, solicita reapertura
+                al organizador o administrador.
+              </>
+            )}
           </p>
         </div>
       ) : null}

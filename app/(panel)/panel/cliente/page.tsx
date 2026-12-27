@@ -58,6 +58,7 @@ export default async function ClienteDashboardPage({
         id: cliente.id,
         nombre: cliente.nombre,
         tipo: cliente.tipo,
+        rif: cliente.rif,
         temporadaPlan: cliente.temporadaPlan,
         estadoSuscripcion: cliente.estadoSuscripcion,
         suscripcionInicioAt: cliente.suscripcionInicioAt,

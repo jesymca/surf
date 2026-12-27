@@ -5,12 +5,17 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import { db } from "@/db/client";
-import { clientes, perfilesJurado, planes, surfistas, usuarios } from "@/db/schema";
+import { perfilesJurado, usuarios } from "@/db/schema";
 import { authConfig } from "@/lib/auth.config";
+import {
+  COOKIE_GOOGLE_PENDIENTE,
+  COOKIE_LOGIN_HINT,
+  guardarCookieGooglePendiente,
+  verificarYConsumirTokenOnboardingGoogle,
+} from "@/lib/auth/google-pendiente";
 import { notificarCambioJurados } from "@/lib/realtime/bus";
 import { ServicioAuditoria } from "@/lib/services/ServicioAuditoria";
 import { aMayusculas } from "@/lib/surf/documentos";
-import { generarSlug } from "@/lib/utils";
 import { ZodLoginSchema } from "@/lib/validations";
 
 const MAX_INTENTOS_FALLIDOS = 5;
@@ -133,10 +138,24 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
           return null;
         }
 
-        const passwordValido = await bcrypt.compare(
-          validacion.data.password,
-          usuario.passwordHash
-        );
+        let passwordValido = false;
+        if (
+          validacion.data.password.startsWith("GOOGLE_ONBOARDING:") &&
+          usuario.authProvider === "google"
+        ) {
+          const rawToken = validacion.data.password.slice(
+            "GOOGLE_ONBOARDING:".length
+          );
+          passwordValido = await verificarYConsumirTokenOnboardingGoogle(
+            usuario.id,
+            rawToken
+          );
+        } else {
+          passwordValido = await bcrypt.compare(
+            validacion.data.password,
+            usuario.passwordHash
+          );
+        }
 
         if (!passwordValido) {
           if (!esCuentaPrueba) {
@@ -276,6 +295,15 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
           entidadId: usuarioExistente.id,
           detalles: { proveedor: "google" },
         });
+        try {
+          const cStore = await cookies();
+          cStore.delete(COOKIE_GOOGLE_PENDIENTE);
+          cStore.delete(COOKIE_LOGIN_HINT);
+          cStore.delete("ps_registro_tipo");
+          cStore.delete("ps_registro_origen");
+        } catch {
+          // Omitir si el contexto actual no admite mutar cookies
+        }
         return true;
       }
 
@@ -284,17 +312,20 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
         (typeof profile?.name === "string" ? profile.name.trim() : "") ||
         emailGoogle.split("@")[0];
 
-      // Si el usuario inicia con Google desde la sección de Jurados (/jurado),
-      // se registra directamente con rol JUEZ y su ficha profesional inicial.
+      // Solo se registra automáticamente como JUEZ sin diálogo previo cuando proviene
+      // del portal de un evento específico (`/jurado` o `/jurado/[evento]`).
       let tipoRegistro: string | undefined;
+      let origenRegistro: string | undefined;
       try {
         const cookieStore = await cookies();
         tipoRegistro = cookieStore.get("ps_registro_tipo")?.value;
+        origenRegistro = cookieStore.get("ps_registro_origen")?.value;
       } catch {
         tipoRegistro = undefined;
+        origenRegistro = undefined;
       }
 
-      if (tipoRegistro === "JUEZ") {
+      if (tipoRegistro === "JUEZ" && origenRegistro === "jurado_evento") {
         const nombreMayus = aMayusculas(nombreVisible);
         const [nuevoJuez] = await db
           .insert(usuarios)
@@ -349,132 +380,14 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
         return true;
       }
 
-      if (tipoRegistro === "SURFISTA") {
-        const partes = aMayusculas(nombreVisible).split(/\s+/).filter(Boolean);
-        const nombreAtleta = partes[0] || "SURFISTA";
-        const apellidoAtleta =
-          partes.slice(1).join(" ") || "PUERTO SURF";
-
-        const [nuevoSurfistaUsr] = await db
-          .insert(usuarios)
-          .values({
-            email: emailGoogle,
-            passwordHash: "OAUTH_GOOGLE_SIN_CLAVE",
-            nombre: `${nombreAtleta} ${apellidoAtleta}`,
-            rol: "SURFISTA",
-            clienteId: null,
-            avatarUrl: user.image ?? null,
-            authProvider: "google",
-            activo: true,
-            passwordDebeCambiar: false,
-            tokenVersion: 1,
-            ultimoLoginAt: ahora,
-          })
-          .returning();
-
-        const [fichaSurfista] = await db
-          .insert(surfistas)
-          .values({
-            usuarioId: nuevoSurfistaUsr.id,
-            clienteId: null,
-            nombre: nombreAtleta,
-            apellido: apellidoAtleta,
-            genero: "MIXTO",
-            tipoDocumento: "V",
-            nacionalidad: "VE",
-            procedenciaPais: "VENEZUELA",
-            postura: "REGULAR",
-            disciplinaPrincipal: "TABLA CORTA",
-            fotoUrl: user.image ?? null,
-            email: emailGoogle,
-            publico: true,
-            activo: true,
-            createdAt: ahora,
-            updatedAt: ahora,
-          })
-          .returning();
-
-        await auditarAuthSeguro({
-          usuarioId: nuevoSurfistaUsr.id,
-          usuarioNombre: nuevoSurfistaUsr.nombre,
-          usuarioEmail: nuevoSurfistaUsr.email,
-          usuarioRol: nuevoSurfistaUsr.rol,
-          clienteId: null,
-          accion: "REGISTRO_SURFISTA_GOOGLE",
-          entidad: "surfistas",
-          entidadId: fichaSurfista.id,
-          datosDespues: { usuario: nuevoSurfistaUsr, surfista: fichaSurfista },
-          detalles: { proveedor: "google" },
-        });
-
-        return true;
-      }
-
-      // Alta automática en consulta gratuita para organizaciones vía Google
-      const baseSlug = generarSlug(nombreVisible) || "federacion";
-      const slugUnico = `${baseSlug}-${crypto.randomUUID().slice(0, 6)}`;
-
-      const planConsulta = await db.query.planes.findFirst({
-        where: eq(planes.slug, "consulta-gratuita"),
+      // Cuenta Google nueva sin alta directa desde evento: solicitar rol y datos obligatorios en /completar-registro
+      await guardarCookieGooglePendiente({
+        email: emailGoogle,
+        nombre: nombreVisible,
+        avatarUrl: user.image ?? null,
       });
 
-      const [nuevoCliente] = await db
-        .insert(clientes)
-        .values({
-          nombre: `Organización ${nombreVisible}`,
-          slug: slugUnico,
-          tipo: "FEDERACION",
-          pais: "VE",
-          emailContacto: emailGoogle,
-          logoUrl: user.image ?? null,
-          planId: planConsulta?.id ?? null,
-          temporadaPlan: "GRATUITO",
-          estadoSuscripcion: "CONSULTA_GRATUITA",
-          esDemo: false,
-          activo: true,
-        })
-        .returning();
-
-      const [nuevoUsuario] = await db
-        .insert(usuarios)
-        .values({
-          email: emailGoogle,
-          passwordHash: "OAUTH_GOOGLE_SIN_CLAVE",
-          nombre: nombreVisible,
-          rol: "ADMIN_CLIENTE",
-          clienteId: nuevoCliente.id,
-          avatarUrl: user.image ?? null,
-          authProvider: "google",
-          activo: true,
-          passwordDebeCambiar: false,
-          tokenVersion: 1,
-          ultimoLoginAt: ahora,
-        })
-        .returning();
-
-      await auditarAuthSeguro({
-        usuarioId: nuevoUsuario.id,
-        usuarioNombre: nuevoUsuario.nombre,
-        usuarioEmail: nuevoUsuario.email,
-        usuarioRol: nuevoUsuario.rol,
-        clienteId: nuevoCliente.id,
-        accion: "REGISTRO_GOOGLE",
-        entidad: "usuarios",
-        entidadId: nuevoUsuario.id,
-        datosDespues: {
-          usuario: {
-            id: nuevoUsuario.id,
-            email: nuevoUsuario.email,
-            nombre: nuevoUsuario.nombre,
-            rol: nuevoUsuario.rol,
-            clienteId: nuevoUsuario.clienteId,
-          },
-          cliente: nuevoCliente,
-        },
-        detalles: { proveedor: "google" },
-      });
-
-      return true;
+      return "/completar-registro";
     },
     async jwt({ token, user, account }) {
       if (account?.provider === "google") {

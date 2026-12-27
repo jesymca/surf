@@ -18,6 +18,7 @@ import {
   sincronizarJuradosEvento,
   type JuradoAsignacionInput,
 } from "@/lib/services/ServicioEventosCompletos";
+import { usuarioParticipaEnHeat } from "@/lib/services/ServicioPuntuacionVivo";
 import { asignarCronogramaFecha } from "@/lib/surf/cronograma";
 import { consolidarPodioCategoria } from "@/lib/surf/podio";
 import {
@@ -161,6 +162,14 @@ export async function asignarJuezHeatOrganizadorAction(entrada: {
       antes.eventoCategoria.evento.clienteId
     );
     await requireNotDemo(user);
+
+    if (entrada.juezId && (await usuarioParticipaEnHeat(entrada.juezId, entrada.heatId))) {
+      return {
+        ok: false,
+        error:
+          "Conflicto deportivo: no puedes asignar como juez a un usuario que compite como surfista en este heat.",
+      };
+    }
 
     const [despues] = await db
       .update(heats)

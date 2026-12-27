@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { usuarios } from "@/db/schema";
 import { requireRol } from "@/lib/permissions";
+import { ServicioEliminacionAdmin } from "@/lib/services/ServicioEliminacionAdmin";
 import {
   ZodUsuarioAdminSchema,
   formatearErroresZod,
@@ -322,6 +323,71 @@ export async function gestionarEstadoUsuarioGlobalAction(
     return manejarErrorAccion(
       error,
       "No se pudo completar la operación sobre el usuario."
+    );
+  }
+}
+
+/**
+ * Elimina de forma permanente un usuario, su ficha de jurado, fotografías R2 y credenciales,
+ * dejando respaldo íntegro en auditoría.
+ */
+export async function eliminarDefinitivamenteUsuarioAdminAction(
+  usuarioId: string
+): Promise<ResultadoAccion> {
+  try {
+    const admin = await requireRol("SUPER_ADMIN");
+    const antes = await db.query.usuarios.findFirst({
+      where: eq(usuarios.id, usuarioId),
+    });
+    if (!antes) {
+      return { ok: false, error: "Usuario no encontrado." };
+    }
+    if (antes.id === admin.id) {
+      return {
+        ok: false,
+        error: "No puedes eliminar tu propia cuenta en sesión.",
+      };
+    }
+
+    await ServicioEliminacionAdmin.eliminarUsuarioDefinitivamente(
+      usuarioId,
+      admin.id
+    );
+
+    await auditarAccionPanel({
+      usuario: admin,
+      clienteId: antes.clienteId,
+      accion: "ELIMINAR_DEFINITIVO_USUARIO_GLOBAL",
+      entidad: "usuarios",
+      entidadId: usuarioId,
+      datosAntes: {
+        id: antes.id,
+        nombre: antes.nombre,
+        email: antes.email,
+        username: antes.username,
+        rol: antes.rol,
+        clienteId: antes.clienteId,
+      },
+      datosDespues: null,
+      motivo: `Eliminación definitiva de usuario desde Super Admin (${antes.email})`,
+    });
+
+    revalidatePath("/panel/super-admin");
+    revalidatePath("/panel/super-admin/perfiles");
+    revalidatePath("/panel/super-admin/jurados");
+    revalidatePath("/panel/super-admin/surfistas");
+    revalidatePath("/panel/super-admin/auditoria");
+    revalidatePath("/jurado");
+    revalidatePath("/surfistas");
+
+    return {
+      ok: true,
+      mensaje: `Usuario "${antes.nombre}" eliminado definitivamente del sistema.`,
+    };
+  } catch (error) {
+    return manejarErrorAccion(
+      error,
+      "No se pudo eliminar definitivamente el usuario."
     );
   }
 }

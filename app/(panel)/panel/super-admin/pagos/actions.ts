@@ -2,6 +2,7 @@
 
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { db } from "@/db/client";
 import { declaracionesPago } from "@/db/schema";
 import { requireRol } from "@/lib/permissions";
@@ -171,5 +172,85 @@ export async function eliminarDeclaracionAdminAction(
     };
   } catch (error) {
     return manejarErrorAccion(error, "No se pudo eliminar la declaración.");
+  }
+}
+
+const ZodEditarDeclaracionPagoSchema = z.object({
+  planTemporada: z.enum(["ANUAL", "TRIANUAL"]),
+  metodoPago: z.enum(["PAGO_MOVIL", "USDT_ERC20"]),
+  referencia: z.string().trim().min(3, "La referencia es obligatoria.").max(120),
+  bancoORedOrigen: z.string().trim().max(120).optional().nullable(),
+  fechaPagoReportada: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}/, "Fecha inválida (YYYY-MM-DD)."),
+  montoUsd: z.coerce.number().finite().positive("El monto USD debe ser positivo."),
+  tasaBcv: z.coerce.number().finite().positive().optional().nullable(),
+  montoBs: z.coerce.number().finite().nonnegative().optional().nullable(),
+  notasUsuario: z.string().trim().max(500).optional().nullable(),
+});
+
+/**
+ * Permite a SUPER_ADMIN editar cualquier campo de una declaración de pago registrada,
+ * dejando registro auditable con snapshot antes/después.
+ */
+export async function editarDeclaracionAdminAction(
+  declaracionId: string,
+  entrada: z.input<typeof ZodEditarDeclaracionPagoSchema>
+): Promise<ResultadoAccion> {
+  try {
+    const admin = await requireRol("SUPER_ADMIN");
+    const val = ZodEditarDeclaracionPagoSchema.safeParse(entrada);
+    if (!val.success) {
+      return { ok: false, error: formatearErroresZod(val.error).mensaje };
+    }
+
+    const antes = await db.query.declaracionesPago.findFirst({
+      where: eq(declaracionesPago.id, declaracionId),
+    });
+    if (!antes) {
+      return { ok: false, error: "Declaración de pago no encontrada." };
+    }
+
+    const d = val.data;
+    const [despues] = await db
+      .update(declaracionesPago)
+      .set({
+        planTemporada: d.planTemporada,
+        metodoPago: d.metodoPago,
+        referencia: d.referencia,
+        bancoORedOrigen: d.bancoORedOrigen?.trim() || null,
+        fechaPagoReportada: d.fechaPagoReportada,
+        montoUsd: d.montoUsd,
+        tasaBcv: d.tasaBcv ?? null,
+        montoBs: d.montoBs ?? null,
+        notasUsuario: d.notasUsuario?.trim() || null,
+        updatedAt: new Date().toISOString(),
+      })
+      .where(eq(declaracionesPago.id, declaracionId))
+      .returning();
+
+    await auditarAccionPanel({
+      usuario: admin,
+      clienteId: antes.clienteId,
+      accion: "EDITAR_DECLARACION_PAGO",
+      entidad: "declaraciones_pago",
+      entidadId: declaracionId,
+      datosAntes: antes,
+      datosDespues: despues,
+      motivo: `Edición administrativa de declaración ${d.referencia}`,
+    });
+
+    revalidatePath("/panel/super-admin");
+    revalidatePath("/panel/super-admin/pagos");
+    revalidatePath("/panel/super-admin/auditoria");
+    revalidatePath("/panel/cliente/facturacion");
+
+    return {
+      ok: true,
+      mensaje: `Declaración ${despues.referencia} actualizada correctamente.`,
+    };
+  } catch (error) {
+    return manejarErrorAccion(error, "No se pudo editar la declaración de pago.");
   }
 }

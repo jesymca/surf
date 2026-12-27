@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
+  Edit3,
   Plus,
   Search,
   Trash2,
@@ -12,6 +13,7 @@ import {
 import {
   aprobarDeclaracionAdminAction,
   crearDeclaracionAdminAction,
+  editarDeclaracionAdminAction,
   eliminarDeclaracionAdminAction,
   rechazarDeclaracionAdminAction,
 } from "@/app/(panel)/panel/super-admin/pagos/actions";
@@ -75,6 +77,59 @@ export function SuperAdminPagosClient({
 
   const [modalRechazo, setModalRechazo] = React.useState<DeclaracionPagoAdminDTO | null>(null);
   const [motivoRechazo, setMotivoRechazo] = React.useState("");
+
+  const [modalEditar, setModalEditar] = React.useState<DeclaracionPagoAdminDTO | null>(null);
+  const [editPlan, setEditPlan] = React.useState<"ANUAL" | "TRIANUAL">("ANUAL");
+  const [editMetodo, setEditMetodo] = React.useState<"PAGO_MOVIL" | "USDT_ERC20">("PAGO_MOVIL");
+  const [editReferencia, setEditReferencia] = React.useState("");
+  const [editOrigen, setEditOrigen] = React.useState("");
+  const [editFecha, setEditFecha] = React.useState("");
+  const [editUsd, setEditUsd] = React.useState("");
+  const [editTasa, setEditTasa] = React.useState("");
+  const [editBs, setEditBs] = React.useState("");
+  const [editNotas, setEditNotas] = React.useState("");
+  const [guardandoEdicion, setGuardandoEdicion] = React.useState(false);
+
+  const abrirEditarPago = (d: DeclaracionPagoAdminDTO) => {
+    setEditPlan(d.planTemporada);
+    setEditMetodo(d.metodoPago);
+    setEditReferencia(d.referencia);
+    setEditOrigen(d.bancoORedOrigen ?? "");
+    setEditFecha(d.fechaPagoReportada.slice(0, 10));
+    setEditUsd(String(d.montoUsd));
+    setEditTasa(d.tasaBcv !== null ? String(d.tasaBcv) : "");
+    setEditBs(d.montoBs !== null ? String(d.montoBs) : "");
+    setEditNotas(d.notasUsuario ?? "");
+    setModalEditar(d);
+  };
+
+  const manejarGuardarEdicion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modalEditar) return;
+    setGuardandoEdicion(true);
+    try {
+      const res = await editarDeclaracionAdminAction(modalEditar.id, {
+        planTemporada: editPlan,
+        metodoPago: editMetodo,
+        referencia: editReferencia,
+        bancoORedOrigen: editOrigen.trim() || null,
+        fechaPagoReportada: editFecha,
+        montoUsd: Number(editUsd),
+        tasaBcv: editTasa.trim() ? Number(editTasa) : null,
+        montoBs: editBs.trim() ? Number(editBs) : null,
+        notasUsuario: editNotas.trim() || null,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.exito(res.mensaje ?? "Declaración actualizada.");
+      setModalEditar(null);
+      router.refresh();
+    } finally {
+      setGuardandoEdicion(false);
+    }
+  };
 
   const [modalNuevo, setModalNuevo] = React.useState(false);
   const clientesOperables = React.useMemo(
@@ -394,11 +449,23 @@ export function SuperAdminPagosClient({
                         <button
                           type="button"
                           disabled={procesandoId === d.id}
+                          onClick={() => abrirEditarPago(d)}
+                          aria-label={`Editar declaración ${d.referencia}`}
+                          className="boton-tactil inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-foam-dark bg-white px-2.5 py-1.5 text-xs font-semibold text-ocean hover:bg-foam disabled:opacity-50"
+                        >
+                          <Edit3 className="size-3.5" aria-hidden="true" />
+                          <span>Editar</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={procesandoId === d.id}
                           onClick={() => void manejarEliminar(d)}
                           aria-label={`Eliminar declaración ${d.referencia}`}
-                          className="boton-tactil inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-foam-dark bg-white px-2.5 py-1.5 text-xs font-semibold text-coral hover:bg-coral/10 disabled:opacity-50"
+                          className="boton-tactil inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-coral/35 bg-white px-2.5 py-1.5 text-xs font-semibold text-coral hover:bg-coral/10 disabled:opacity-50"
                         >
                           <Trash2 className="size-3.5" aria-hidden="true" />
+                          <span>Eliminar</span>
                         </button>
                       </div>
                     </td>
@@ -620,6 +687,198 @@ export function SuperAdminPagosClient({
               className="boton-tactil min-h-[40px] rounded-xl bg-sun px-5 py-2 text-sm font-bold text-ocean-deep hover:bg-sun-dark disabled:opacity-50"
             >
               {creando ? "Guardando..." : "Registrar declaración"}
+            </button>
+          </div>
+        </form>
+      </DialogoModal>
+
+      {/* Modal Editar Declaración */}
+      <DialogoModal
+        abierto={Boolean(modalEditar)}
+        alCerrar={() => setModalEditar(null)}
+        tamano="lg"
+        titulo={
+          modalEditar
+            ? `Editar declaración ${modalEditar.referencia}`
+            : "Editar declaración"
+        }
+        descripcion="Los cambios quedan registrados con snapshot Antes/Después en la bitácora."
+      >
+        <form onSubmit={manejarGuardarEdicion} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="edit-pago-plan"
+                className="block text-sm font-semibold text-ocean"
+              >
+                Plan
+              </label>
+              <select
+                id="edit-pago-plan"
+                value={editPlan}
+                onChange={(e) =>
+                  setEditPlan(e.target.value as "ANUAL" | "TRIANUAL")
+                }
+                className="w-full rounded-lg border border-foam-dark bg-white px-3 py-2 text-sm text-ocean"
+              >
+                <option value="ANUAL">Temporada Anual</option>
+                <option value="TRIANUAL">Temporada 3 Años</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="edit-pago-metodo"
+                className="block text-sm font-semibold text-ocean"
+              >
+                Método de pago
+              </label>
+              <select
+                id="edit-pago-metodo"
+                value={editMetodo}
+                onChange={(e) =>
+                  setEditMetodo(e.target.value as "PAGO_MOVIL" | "USDT_ERC20")
+                }
+                className="w-full rounded-lg border border-foam-dark bg-white px-3 py-2 text-sm text-ocean"
+              >
+                <option value="PAGO_MOVIL">Pago Móvil (VE)</option>
+                <option value="USDT_ERC20">USDT (ERC-20)</option>
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="edit-pago-ref"
+                className="block text-sm font-semibold text-ocean"
+              >
+                Referencia / TX hash *
+              </label>
+              <input
+                id="edit-pago-ref"
+                type="text"
+                required
+                value={editReferencia}
+                onChange={(e) => setEditReferencia(e.target.value)}
+                className="w-full rounded-lg border border-foam-dark bg-white px-3 py-2 font-mono text-sm text-ocean"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="edit-pago-fecha"
+                className="block text-sm font-semibold text-ocean"
+              >
+                Fecha del pago *
+              </label>
+              <input
+                id="edit-pago-fecha"
+                type="date"
+                required
+                value={editFecha}
+                onChange={(e) => setEditFecha(e.target.value)}
+                className="w-full rounded-lg border border-foam-dark bg-white px-3 py-2 text-sm text-ocean"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="edit-pago-usd"
+                className="block text-sm font-semibold text-ocean"
+              >
+                Monto USD *
+              </label>
+              <input
+                id="edit-pago-usd"
+                type="number"
+                step="0.01"
+                required
+                value={editUsd}
+                onChange={(e) => setEditUsd(e.target.value)}
+                className="w-full rounded-lg border border-foam-dark bg-white px-3 py-2 font-mono text-sm text-ocean"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="edit-pago-tasa"
+                className="block text-sm font-semibold text-ocean"
+              >
+                Tasa BCV (opcional)
+              </label>
+              <input
+                id="edit-pago-tasa"
+                type="number"
+                step="0.01"
+                value={editTasa}
+                onChange={(e) => setEditTasa(e.target.value)}
+                className="w-full rounded-lg border border-foam-dark bg-white px-3 py-2 font-mono text-sm text-ocean"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="edit-pago-bs"
+                className="block text-sm font-semibold text-ocean"
+              >
+                Monto Bs (opcional)
+              </label>
+              <input
+                id="edit-pago-bs"
+                type="number"
+                step="0.01"
+                value={editBs}
+                onChange={(e) => setEditBs(e.target.value)}
+                className="w-full rounded-lg border border-foam-dark bg-white px-3 py-2 font-mono text-sm text-ocean"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="edit-pago-origen"
+                className="block text-sm font-semibold text-ocean"
+              >
+                Banco o red de origen
+              </label>
+              <input
+                id="edit-pago-origen"
+                type="text"
+                value={editOrigen}
+                onChange={(e) => setEditOrigen(e.target.value)}
+                className="w-full rounded-lg border border-foam-dark bg-white px-3 py-2 text-sm text-ocean"
+              />
+            </div>
+
+            <div className="space-y-1.5 sm:col-span-2">
+              <label
+                htmlFor="edit-pago-notas"
+                className="block text-sm font-semibold text-ocean"
+              >
+                Notas
+              </label>
+              <textarea
+                id="edit-pago-notas"
+                rows={2}
+                value={editNotas}
+                onChange={(e) => setEditNotas(e.target.value)}
+                className="w-full rounded-lg border border-foam-dark bg-white px-3 py-2 text-sm text-ocean"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setModalEditar(null)}
+              className="boton-tactil min-h-[40px] rounded-xl border border-foam-dark px-4 py-2 text-sm font-semibold text-ocean"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={guardandoEdicion}
+              className="boton-tactil min-h-[40px] rounded-xl bg-ocean px-5 py-2 text-sm font-bold text-white hover:bg-ocean-light disabled:opacity-50"
+            >
+              {guardandoEdicion ? "Guardando..." : "Guardar cambios"}
             </button>
           </div>
         </form>

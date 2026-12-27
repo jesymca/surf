@@ -6,6 +6,7 @@ import { eventoJurados, heats } from "@/db/schema";
 import { requireRol } from "@/lib/permissions";
 import { BadgeEstado } from "@/components/ui/BadgeEstado";
 import { JuezAsignacionesListener } from "@/components/panel/JuezAsignacionesListener";
+import { obtenerHeatsEnConflictoUsuario } from "@/lib/services/ServicioPuntuacionVivo";
 import { formatearFechaCorta } from "@/components/panel/tipos";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,7 @@ export default async function JuezDashboardPage() {
     "SUPER_ADMIN"
   );
 
-  const [asignacionesEventos, listaHeats] = await Promise.all([
+  const [asignacionesEventos, listaHeats, heatsEnConflicto] = await Promise.all([
     db.query.eventoJurados.findMany({
       where: and(
         eq(eventoJurados.usuarioId, user.id),
@@ -49,6 +50,7 @@ export default async function JuezDashboardPage() {
       },
       orderBy: [desc(heats.updatedAt), asc(heats.ronda), asc(heats.numero)],
     }),
+    obtenerHeatsEnConflictoUsuario(user.id),
   ]);
 
   const eventosAsignadosIds = new Set(
@@ -171,6 +173,7 @@ export default async function JuezDashboardPage() {
             <SeccionHeats
               titulo="Heats en vivo ahora"
               heats={enCurso}
+              heatsEnConflicto={heatsEnConflicto}
               destacado
             />
           ) : null}
@@ -179,6 +182,7 @@ export default async function JuezDashboardPage() {
             <SeccionHeats
               titulo="Próximos heats programados"
               heats={programados}
+              heatsEnConflicto={heatsEnConflicto}
             />
           ) : null}
 
@@ -186,6 +190,7 @@ export default async function JuezDashboardPage() {
             <SeccionHeats
               titulo="Heats finalizados recientes"
               heats={finalizados.slice(0, 12)}
+              heatsEnConflicto={heatsEnConflicto}
             />
           ) : null}
         </div>
@@ -197,6 +202,7 @@ export default async function JuezDashboardPage() {
 function SeccionHeats({
   titulo,
   heats: lista,
+  heatsEnConflicto,
   destacado = false,
 }: {
   titulo: string;
@@ -216,6 +222,7 @@ function SeccionHeats({
       evento: { nombre: string; playa: { nombre: string } | null };
     };
   }>;
+  heatsEnConflicto: Set<string>;
   destacado?: boolean;
 }) {
   return (
@@ -232,24 +239,33 @@ function SeccionHeats({
       </h2>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        {lista.map((h) => (
-          <Link
-            key={h.id}
-            href={`/panel/juez/heats/${h.id}`}
-            className={`boton-tactil flex min-h-[76px] items-center justify-between gap-3 rounded-2xl border p-4 shadow-xs transition-all hover:border-ocean ${
-              destacado
-                ? "border-coral/50 bg-white ring-1 ring-coral/20"
-                : "border-foam-dark bg-white"
-            }`}
-          >
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <BadgeEstado estado={h.estado} tamano="sm" />
-                <span className="text-xs font-bold text-ocean-light">
-                  {h.eventoCategoria.categoria.nombre} (
-                  {h.eventoCategoria.categoria.disciplina.codigo})
-                </span>
-              </div>
+        {lista.map((h) => {
+          const enConflicto = heatsEnConflicto.has(h.id);
+          return (
+            <Link
+              key={h.id}
+              href={`/panel/juez/heats/${h.id}`}
+              className={`boton-tactil flex min-h-[76px] items-center justify-between gap-3 rounded-2xl border p-4 shadow-xs transition-all hover:border-ocean ${
+                enConflicto
+                  ? "border-coral/40 bg-coral/5"
+                  : destacado
+                    ? "border-coral/50 bg-white ring-1 ring-coral/20"
+                    : "border-foam-dark bg-white"
+              }`}
+            >
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <BadgeEstado estado={h.estado} tamano="sm" />
+                  <span className="text-xs font-bold text-ocean-light">
+                    {h.eventoCategoria.categoria.nombre} (
+                    {h.eventoCategoria.categoria.disciplina.codigo})
+                  </span>
+                  {enConflicto ? (
+                    <span className="rounded-full bg-coral/15 px-2 py-0.5 text-[10px] font-bold text-coral-dark">
+                      Compites aquí · Inhabilitado como juez
+                    </span>
+                  ) : null}
+                </div>
               <p className="truncate font-display text-base font-bold text-ocean">
                 {h.nombre}
               </p>
@@ -275,7 +291,8 @@ function SeccionHeats({
               <ChevronRight className="size-6" aria-hidden="true" />
             </div>
           </Link>
-        ))}
+          );
+        })}
       </div>
     </section>
   );

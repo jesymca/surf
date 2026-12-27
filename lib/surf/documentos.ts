@@ -153,3 +153,24 @@ export function calcularEdadSurfista(
   }
   return edad >= 0 && edad < 120 ? edad : null;
 }
+
+/**
+ * Normaliza un RIF / identificación fiscal organizacional en MAYÚSCULAS (`J-12345678-9`, `G-...`, `V-...`).
+ */
+export function normalizarRif(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const limpio = aMayusculas(raw).replace(/[^A-Z0-9-]/g, "");
+  if (limpio.length === 0) return null;
+  const ve = /^([JGVECP])-?(\d{8})-?(\d)$/.exec(limpio);
+  if (ve) return `${ve[1]}-${ve[2]}-${ve[3]}`;
+  return limpio;
+}
+
+/**
+ * Valida la estructura básica de un RIF o identificación fiscal (Venezolano o extranjero).
+ */
+export function esRifValido(raw: string | null | undefined): boolean {
+  const norm = normalizarRif(raw);
+  if (!norm) return false;
+  return /^[JGVECP]-?\d{6,10}(?:-\d)?$/.test(norm) || /^[A-Z0-9-]{6,24}$/.test(norm);
+}

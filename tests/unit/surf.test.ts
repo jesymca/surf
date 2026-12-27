@@ -7,9 +7,15 @@ import {
   aMayusculas,
   descomponerDocumento,
   esNumeroDocumentoValido,
+  esRifValido,
   formatearDocumentoIdentidad,
   normalizarDocumentoLibre,
+  normalizarRif,
 } from "@/lib/surf/documentos";
+import {
+  firmarGooglePendiente,
+  verificarTokenGooglePendiente,
+} from "@/lib/auth/google-pendiente";
 import { calcularResultadosHeat } from "@/lib/surf/puntajes";
 import { sortearParticipantesSeries } from "@/lib/surf/sorteo-series";
 import {
@@ -18,6 +24,8 @@ import {
 } from "@/lib/surf/transmisiones";
 import {
   ZodCambiarPasswordSchema,
+  ZodClienteAdminSchema,
+  ZodCompletarGoogleOrganizacionSchema,
   ZodConfigGlobalSchema,
   ZodEventoSchema,
   ZodLoginSchema,
@@ -26,7 +34,9 @@ import {
   ZodPerfilJuradoSchema,
   ZodPerfilSurfistaSchema,
   ZodRegistroJuradoSchema,
+  ZodRegistroSchema,
   ZodRegistroSurfistaSchema,
+  ZodSolicitudJuezSchema,
 } from "@/lib/validations";
 import {
   aFechaInputCaracas,
@@ -480,5 +490,82 @@ describe("Motor de competición de surf y reglas SaaS", () => {
       expect(part.data.lugar).toBe("PLAYA QUIZANDAL");
       expect(part.data.resultado).toBe("1ER LUGAR");
     }
+  });
+
+  it("normaliza y valida RIF organizacional, solicitudes de ascenso a juez y cookie firmada de Google", () => {
+    expect(normalizarRif("j501234567")).toBe("J-50123456-7");
+    expect(normalizarRif("  g-20001234-5 ")).toBe("G-20001234-5");
+    expect(esRifValido("J-50123456-7")).toBe(true);
+    expect(esRifValido("12")).toBe(false);
+
+    const regOrg = ZodRegistroSchema.safeParse({
+      nombre: "Carlos Pérez",
+      nombreOrganizacion: "Federación Venezolana de Surf",
+      tipoOrganizacion: "FEDERACION",
+      rif: "j501234567",
+      pais: "ve",
+      email: "fvs@puertosurf.local",
+      password: "Password2026",
+    });
+    expect(regOrg.success).toBe(true);
+    if (regOrg.success) {
+      expect(regOrg.data.rif).toBe("J-50123456-7");
+    }
+
+    const regSinRif = ZodRegistroSchema.safeParse({
+      nombre: "Carlos Pérez",
+      nombreOrganizacion: "Club Sin RIF",
+      tipoOrganizacion: "CLUB",
+      rif: "",
+      pais: "VE",
+      email: "sinrif@puertosurf.local",
+      password: "Password2026",
+    });
+    expect(regSinRif.success).toBe(false);
+
+    const cliAdmin = ZodClienteAdminSchema.safeParse({
+      nombre: "Liga Carabobo",
+      tipo: "ORGANIZADOR_INDEPENDIENTE",
+      rif: "v159494300",
+      pais: "VE",
+      emailContacto: "liga@puertosurf.local",
+      temporadaPlan: "GRATUITO",
+      estadoSuscripcion: "CONSULTA_GRATUITA",
+      activo: true,
+    });
+    expect(cliAdmin.success).toBe(true);
+    if (cliAdmin.success) {
+      expect(cliAdmin.data.rif).toBe("V-15949430-0");
+    }
+
+    const solJuez = ZodSolicitudJuezSchema.safeParse({
+      cargoSolicitado: "juez de panel",
+      especialidad: "tabla corta",
+      certificacion: "isa nivel 1",
+      experienciaAnos: 3,
+      motivo: "Experiencia previa juzgando heats regionales en Quizandal.",
+    });
+    expect(solJuez.success).toBe(true);
+
+    const googleOrg = ZodCompletarGoogleOrganizacionSchema.safeParse({
+      nombreResponsable: "María Gómez",
+      nombreOrganizacion: "Liga Independiente Nueva Esparta",
+      tipoOrganizacion: "ORGANIZADOR_INDEPENDIENTE",
+      rif: "j409876541",
+      pais: "ve",
+    });
+    expect(googleOrg.success).toBe(true);
+    if (googleOrg.success) {
+      expect(googleOrg.data.rif).toBe("J-40987654-1");
+    }
+
+    const firmado = firmarGooglePendiente({
+      email: "Nuevo@Gmail.com",
+      nombre: "Surfista Nuevo",
+      avatarUrl: null,
+    });
+    const verificado = verificarTokenGooglePendiente(firmado);
+    expect(verificado?.email).toBe("nuevo@gmail.com");
+    expect(verificarTokenGooglePendiente(`${firmado}tampered`)).toBeNull();
   });
 });

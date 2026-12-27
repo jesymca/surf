@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/db/client";
 import { eventoJurados, heatSurfistas, heats, olas } from "@/db/schema";
 import { assertTenantMatch, requireRol } from "@/lib/permissions";
+import { usuarioParticipaEnHeat } from "@/lib/services/ServicioPuntuacionVivo";
 import { JuezCapturaClient } from "@/components/panel/JuezCapturaClient";
 
 export const dynamic = "force-dynamic";
@@ -68,7 +69,13 @@ export default async function JuezHeatCapturaPage({
     );
   }
 
+  const conflictoPropioParticipante = await usuarioParticipaEnHeat(
+    user.id,
+    heatId
+  );
+
   const bloqueadoParaUsuario =
+    conflictoPropioParticipante ||
     user.rol === "DEMO" ||
     evento.soloDemo ||
     (heat.estado === "FINALIZADO" && user.rol === "JUEZ") ||
@@ -96,6 +103,7 @@ export default async function JuezHeatCapturaPage({
         avanzanPorHeat: evento.avanzanPorHeat,
         escalaMaxima: evento.escalaMaxima,
         bloqueadoParaUsuario,
+        conflictoPropioParticipante,
         surfistas: heat.surfistas.map((hs) => ({
           heatSurfistaId: hs.id,
           inscripcionId: hs.inscripcionId,

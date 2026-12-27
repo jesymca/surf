@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  Archive,
   ArchiveRestore,
   CalendarRange,
   Edit3,
@@ -14,6 +15,7 @@ import {
   crearClienteAdminAction,
   editarClienteAdminAction,
   editarVigenciaClienteAdminAction,
+  eliminarDefinitivamenteClienteAdminAction,
   eliminarORestaurarClienteAdminAction,
 } from "@/app/(panel)/panel/super-admin/clientes/actions";
 import { BadgeEstado } from "@/components/ui/BadgeEstado";
@@ -33,6 +35,7 @@ export interface ClienteAdminDTO {
   nombre: string;
   slug: string;
   tipo: "FEDERACION" | "CLUB" | "ORGANIZADOR_INDEPENDIENTE";
+  rif: string | null;
   pais: string;
   emailContacto: string;
   telefonoContacto: string | null;
@@ -81,6 +84,7 @@ export function SuperAdminClientesClient({
   const [tipo, setTipo] = React.useState<
     "FEDERACION" | "CLUB" | "ORGANIZADOR_INDEPENDIENTE"
   >("FEDERACION");
+  const [rif, setRif] = React.useState("");
   const [pais, setPais] = React.useState("VE");
   const [emailContacto, setEmailContacto] = React.useState("");
   const [telefonoContacto, setTelefonoContacto] = React.useState("");
@@ -115,6 +119,7 @@ export function SuperAdminClientesClient({
   const abrirCrear = () => {
     setNombre("");
     setTipo("FEDERACION");
+    setRif("");
     setPais("VE");
     setEmailContacto("");
     setTelefonoContacto("");
@@ -133,6 +138,7 @@ export function SuperAdminClientesClient({
   const abrirEditar = (c: ClienteAdminDTO) => {
     setNombre(c.nombre);
     setTipo(c.tipo);
+    setRif(c.rif ?? "");
     setPais(c.pais);
     setEmailContacto(c.emailContacto);
     setTelefonoContacto(c.telefonoContacto ?? "");
@@ -167,6 +173,7 @@ export function SuperAdminClientesClient({
       return (
         c.nombre.toLowerCase().includes(q) ||
         c.emailContacto.toLowerCase().includes(q) ||
+        (c.rif ?? "").toLowerCase().includes(q) ||
         c.slug.toLowerCase().includes(q)
       );
     });
@@ -180,6 +187,7 @@ export function SuperAdminClientesClient({
       const payloadCliente = {
         nombre,
         tipo,
+        rif: rif.trim().toUpperCase() || null,
         pais,
         emailContacto,
         telefonoContacto: telefonoContacto.trim() || null,
@@ -280,6 +288,24 @@ export function SuperAdminClientesClient({
     router.refresh();
   };
 
+  const manejarEliminarDefinitivo = async (c: ClienteAdminDTO) => {
+    const ok = await confirmar({
+      titulo: "Eliminar organización definitivamente",
+      mensaje: `¿Confirmas eliminar permanentemente a "${c.nombre}"${c.rif ? ` (RIF ${c.rif})` : ""}? Se eliminarán sus campeonatos, usuarios vinculados y archivos asociados en R2. Esta acción queda registrada en auditoría y no se puede deshacer.`,
+      textoConfirmar: "Eliminar definitivamente",
+      variante: "peligro",
+    });
+    if (!ok) return;
+
+    const res = await eliminarDefinitivamenteClienteAdminAction(c.id);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.exito(res.mensaje ?? "Organización eliminada.");
+    router.refresh();
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 rounded-2xl border border-foam-dark bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
@@ -366,6 +392,11 @@ export function SuperAdminClientesClient({
                       {c.esDemo ? <BadgeEstado estado="DEMO" tamano="sm" /> : null}
                     </div>
                     <p className="text-xs text-slate-500">
+                      {c.rif ? (
+                        <span className="mr-1.5 inline-block rounded bg-foam px-1.5 py-0.5 font-mono font-bold text-ocean">
+                          RIF {c.rif}
+                        </span>
+                      ) : null}
                       {c.emailContacto} ·{" "}
                       <span className="font-mono">{c.slug}</span>
                     </p>
@@ -443,12 +474,23 @@ export function SuperAdminClientesClient({
                               void manejarArchivarORestaurar(c, "ELIMINAR")
                             }
                             aria-label={`Archivar ${c.nombre}`}
-                            className="boton-tactil inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-foam-dark bg-white px-2.5 py-1 text-xs font-semibold text-coral hover:bg-coral/10"
+                            className="boton-tactil inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-foam-dark bg-white px-2.5 py-1 text-xs font-semibold text-ocean hover:bg-foam"
                           >
-                            <Trash2 className="size-3.5" aria-hidden="true" />
+                            <Archive className="size-3.5" aria-hidden="true" />
+                            <span>Archivar</span>
                           </button>
                         )
                       ) : null}
+
+                      <button
+                        type="button"
+                        onClick={() => void manejarEliminarDefinitivo(c)}
+                        aria-label={`Eliminar ${c.nombre}`}
+                        className="boton-tactil inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-coral/40 bg-coral/5 px-2.5 py-1 text-xs font-bold text-coral hover:bg-coral hover:text-white"
+                      >
+                        <Trash2 className="size-3.5" aria-hidden="true" />
+                        <span>Eliminar</span>
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -514,6 +556,23 @@ export function SuperAdminClientesClient({
                   Organizador Independiente
                 </option>
               </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="cli-rif"
+                className="block text-sm font-semibold text-ocean"
+              >
+                RIF / Identificación fiscal
+              </label>
+              <input
+                id="cli-rif"
+                type="text"
+                value={rif}
+                onChange={(e) => setRif(e.target.value.toUpperCase())}
+                placeholder="J-12345678-9"
+                className="w-full rounded-lg border border-foam-dark px-3.5 py-2 font-mono text-sm uppercase text-ocean"
+              />
             </div>
 
             <div className="space-y-1.5">

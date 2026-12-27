@@ -18,6 +18,7 @@ import {
 import {
   agregarParticipacionSuperAdminAction,
   archivarORestaurarSurfistaSuperAdminAction,
+  eliminarDefinitivamenteSurfistaSuperAdminAction,
   eliminarParticipacionSuperAdminAction,
   gestionarCatalogoCampeonatoAction,
   guardarSurfistaSuperAdminAction,
@@ -623,14 +624,37 @@ export function SuperAdminSurfistasClient({
                                 router.refresh();
                               }
                             }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-300 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-50"
+                          >
+                            <ArchiveRestore className="size-3.5" />
+                            <span>{s.deletedAt ? "Restaurar" : "Archivar"}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const ok = await confirmar({
+                                titulo: "Eliminar surfista definitivamente",
+                                mensaje: `¿Confirmas eliminar permanentemente a ${s.nombre} ${s.apellido}? Se borrarán sus inscripciones, participaciones y fotografía en R2. Esta acción queda auditada.`,
+                                textoConfirmar: "Eliminar definitivamente",
+                                variante: "peligro",
+                              });
+                              if (!ok) return;
+                              const res =
+                                await eliminarDefinitivamenteSurfistaSuperAdminAction(
+                                  s.id
+                                );
+                              if (!res.ok) toast.error(res.error);
+                              else {
+                                toast.exito(
+                                  res.mensaje ?? "Surfista eliminado."
+                                );
+                                router.refresh();
+                              }
+                            }}
                             className="inline-flex items-center gap-1 rounded-lg border border-coral/35 px-2.5 py-1.5 text-xs font-semibold text-coral hover:bg-coral/5"
                           >
-                            {s.deletedAt ? (
-                              <ArchiveRestore className="size-3.5" />
-                            ) : (
-                              <Trash2 className="size-3.5" />
-                            )}
-                            <span>{s.deletedAt ? "Restaurar" : "Archivar"}</span>
+                            <Trash2 className="size-3.5" />
+                            <span>Eliminar</span>
                           </button>
                         </div>
                       </td>

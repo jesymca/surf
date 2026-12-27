@@ -9,6 +9,7 @@ import {
   perfilesJurado,
   usuarios,
 } from "@/db/schema";
+import { obtenerHeatsEnConflictoUsuario } from "@/lib/services/ServicioPuntuacionVivo";
 
 export interface JuradoPublicoDTO {
   id: string;
@@ -308,22 +309,25 @@ export async function obtenerContextoJuradoEvento(
   let perfilJurado = null;
   let asignacion = null;
   let autorizadoParaPuntuar = false;
+  let heatsConflicto = new Set<string>();
 
   if (usuario) {
-    perfilJurado = await db.query.perfilesJurado.findFirst({
-      where: and(
-        eq(perfilesJurado.usuarioId, usuario.id),
-        isNull(perfilesJurado.deletedAt)
-      ),
-    });
-
-    asignacion = await db.query.eventoJurados.findFirst({
-      where: and(
-        eq(eventoJurados.eventoId, eventoExacto.id),
-        eq(eventoJurados.usuarioId, usuario.id),
-        eq(eventoJurados.activo, true)
-      ),
-    });
+    [perfilJurado, asignacion, heatsConflicto] = await Promise.all([
+      db.query.perfilesJurado.findFirst({
+        where: and(
+          eq(perfilesJurado.usuarioId, usuario.id),
+          isNull(perfilesJurado.deletedAt)
+        ),
+      }),
+      db.query.eventoJurados.findFirst({
+        where: and(
+          eq(eventoJurados.eventoId, eventoExacto.id),
+          eq(eventoJurados.usuarioId, usuario.id),
+          eq(eventoJurados.activo, true)
+        ),
+      }),
+      obtenerHeatsEnConflictoUsuario(usuario.id),
+    ]);
 
     const esAdminOOrganizador =
       usuario.rol === "SUPER_ADMIN" ||
@@ -347,6 +351,7 @@ export async function obtenerContextoJuradoEvento(
           horaFin: h.horaFin,
           categoriaNombre: ec.categoria.nombre,
           disciplinaCodigo: ec.categoria.disciplina.codigo,
+          enConflictoPropiaParticipacion: heatsConflicto.has(h.id),
           surfistas: h.surfistas.map((hs) => ({
             heatSurfistaId: hs.id,
             inscripcionId: hs.inscripcionId,

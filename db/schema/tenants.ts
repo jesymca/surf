@@ -82,6 +82,7 @@ export const clientes = sqliteTable("clientes", {
   tipo: text("tipo", {
     enum: ["FEDERACION", "CLUB", "ORGANIZADOR_INDEPENDIENTE"],
   }).notNull(),
+  rif: text("rif"),
   pais: text("pais").notNull().default("VE"),
   emailContacto: text("email_contacto").notNull(),
   telefonoContacto: text("telefono_contacto"),

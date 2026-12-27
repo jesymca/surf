@@ -6,8 +6,10 @@ import {
   eventosCategorias,
   heatSurfistas,
   heats,
+  inscripciones,
   olas,
   progresionNodos,
+  surfistas,
 } from "@/db/schema";
 import {
   ErrorPermisos,
@@ -37,7 +39,40 @@ function revalidarRutasEnVivo(heatId: string, eventoId: string, slug: string) {
 }
 
 /**
+ * Indica si un usuario participa como atleta (`surfistas.usuarioId`) dentro de un heat específico.
+ */
+export async function usuarioParticipaEnHeat(
+  usuarioId: string,
+  heatId: string
+): Promise<boolean> {
+  const filas = await db
+    .select({ id: heatSurfistas.id })
+    .from(heatSurfistas)
+    .innerJoin(inscripciones, eq(heatSurfistas.inscripcionId, inscripciones.id))
+    .innerJoin(surfistas, eq(inscripciones.surfistaId, surfistas.id))
+    .where(and(eq(heatSurfistas.heatId, heatId), eq(surfistas.usuarioId, usuarioId)))
+    .limit(1);
+  return filas.length > 0;
+}
+
+/**
+ * Devuelve el conjunto de IDs de heats donde el usuario está inscrito como surfista.
+ */
+export async function obtenerHeatsEnConflictoUsuario(
+  usuarioId: string
+): Promise<Set<string>> {
+  const filas = await db
+    .select({ heatId: heatSurfistas.heatId })
+    .from(heatSurfistas)
+    .innerJoin(inscripciones, eq(heatSurfistas.inscripcionId, inscripciones.id))
+    .innerJoin(surfistas, eq(inscripciones.surfistaId, surfistas.id))
+    .where(eq(surfistas.usuarioId, usuarioId));
+  return new Set(filas.map((f) => f.heatId));
+}
+
+/**
  * Valida que el usuario autenticado tenga permiso operativo para puntuar o gestionar un heat:
+ * - Impide estrictamente que un usuario puntúe u opere un heat en el que compite como surfista
  * - `SUPER_ADMIN`
  * - `ORGANIZADOR` / `ADMIN_CLIENTE` / `JUEZ` del mismo tenant propietario
  * - Cualquier `JUEZ` incluido activamente en `evento_jurados` para ese campeonato
@@ -50,6 +85,15 @@ export async function validarAccesoOperativoHeat(
     usuarioOpcional ??
     (await requireRol("JUEZ", "ORGANIZADOR", "ADMIN_CLIENTE", "SUPER_ADMIN"));
   await requireNotDemo(user);
+
+  const compiteEnHeat = await usuarioParticipaEnHeat(user.id, heatId);
+  if (compiteEnHeat) {
+    throw new ErrorPermisos(
+      "Conflicto deportivo: participas como surfista en este heat y no puedes ser tu propio juez.",
+      403,
+      "CONFLICTO_JUEZ_SURFISTA"
+    );
+  }
 
   const heat = await db.query.heats.findFirst({
     where: eq(heats.id, heatId),

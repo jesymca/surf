@@ -10,6 +10,7 @@ import {
 } from "@/db/schema";
 import { requireRol } from "@/lib/permissions";
 import { upsertParticipacionSurfista } from "@/lib/queries/surfistas";
+import { ServicioEliminacionAdmin } from "@/lib/services/ServicioEliminacionAdmin";
 import { ServicioR2 } from "@/lib/services/ServicioR2";
 import {
   aMayusculas,
@@ -410,5 +411,50 @@ export async function gestionarCatalogoCampeonatoAction(entrada: {
     return { ok: true, mensaje: `Campeonato "${creado.nombre}" agregado al catálogo.` };
   } catch (error) {
     return manejarErrorAccion(error, "No se pudo actualizar el catálogo de campeonatos.");
+  }
+}
+
+/**
+ * Elimina de forma permanente la ficha pública del surfista, sus participaciones,
+ * inscripciones asociadas y su fotografía en R2, manteniendo auditoría completa.
+ */
+export async function eliminarDefinitivamenteSurfistaSuperAdminAction(
+  surfistaId: string
+): Promise<ResultadoAccion> {
+  try {
+    const admin = await requireRol("SUPER_ADMIN");
+    const antes = await db.query.surfistas.findFirst({
+      where: eq(surfistas.id, surfistaId),
+    });
+    if (!antes) {
+      return { ok: false, error: "Surfista no encontrado." };
+    }
+
+    await ServicioEliminacionAdmin.eliminarSurfistaDefinitivamente(surfistaId);
+
+    await auditarAccionPanel({
+      usuario: admin,
+      clienteId: antes.clienteId,
+      accion: "ELIMINAR_DEFINITIVO_SURFISTA_SUPERADMIN",
+      entidad: "surfistas",
+      entidadId: surfistaId,
+      datosAntes: antes,
+      datosDespues: null,
+      motivo: `Eliminación definitiva de surfista: ${antes.nombre} ${antes.apellido}`,
+    });
+
+    revalidarTodoSurfistas(surfistaId);
+    revalidatePath("/panel/super-admin/eventos");
+    revalidatePath("/panel/cliente/surfistas");
+
+    return {
+      ok: true,
+      mensaje: `Surfista "${antes.nombre} ${antes.apellido}" eliminado definitivamente.`,
+    };
+  } catch (error) {
+    return manejarErrorAccion(
+      error,
+      "No se pudo eliminar definitivamente al surfista."
+    );
   }
 }

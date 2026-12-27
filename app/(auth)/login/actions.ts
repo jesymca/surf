@@ -6,8 +6,30 @@ import { AuthError } from "next-auth";
 import { db } from "@/db/client";
 import { usuarios } from "@/db/schema";
 import { signIn } from "@/lib/auth";
+import { COOKIE_LOGIN_HINT } from "@/lib/auth/google-pendiente";
 import { ZodLoginSchema, formatearErroresZod } from "@/lib/validations";
 import { sanitizarCallbackUrl } from "../_lib/seguridad";
+
+function resolverRutaPorRol(rol: string | undefined, callbackSeguro: string): string {
+  const rutaRol =
+    rol === "SUPER_ADMIN"
+      ? "/panel/super-admin"
+      : rol === "ADMIN_CLIENTE" || rol === "DEMO"
+        ? "/panel/cliente"
+        : rol === "ORGANIZADOR"
+          ? "/panel/organizador"
+          : rol === "JUEZ"
+            ? "/panel/juez"
+            : rol === "SURFISTA"
+              ? "/panel/surfista"
+              : "/panel";
+
+  // Mantener rutas públicas explícitas (p. ej. /jurado/[evento]) cuando no son /panel/* de otro rol
+  if (callbackSeguro !== "/panel" && !callbackSeguro.startsWith("/panel")) {
+    return callbackSeguro;
+  }
+  return rutaRol;
+}
 
 export interface ResultadoLoginAction {
   ok: boolean;
@@ -73,13 +95,14 @@ export async function iniciarSesionAction(
       isNull(usuarios.deletedAt)
     ),
     columns: {
+      rol: true,
       passwordDebeCambiar: true,
     },
   });
 
   const destino = usuario?.passwordDebeCambiar
     ? "/cambiar-password"
-    : callbackSeguro;
+    : resolverRutaPorRol(usuario?.rol, callbackSeguro);
 
   return {
     ok: true,
@@ -88,27 +111,54 @@ export async function iniciarSesionAction(
 }
 
 /**
- * Inicia el flujo OAuth con Google hacia el panel privado.
+ * Inicia el flujo OAuth con Google desde /login:
+ * - Si la cuenta ya existe, entra automáticamente a su sección real registrada.
+ * - Si es nueva, redirige a `/completar-registro` para elegir su rol y datos requeridos.
  */
 export async function continuarConGoogleAction(
   formData: FormData
 ): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.delete("ps_registro_tipo");
-  const rawCallbackUrl = String(formData.get("callbackUrl") ?? "/panel");
-  const destino = sanitizarCallbackUrl(rawCallbackUrl, "/panel");
-  await signIn("google", { redirectTo: destino });
+  cookieStore.delete("ps_registro_origen");
+
+  const hintRaw = String(formData.get("perfilHint") ?? "")
+    .trim()
+    .toUpperCase();
+  if (
+    hintRaw === "FEDERACION" ||
+    hintRaw === "INDEPENDIENTE" ||
+    hintRaw === "JUEZ" ||
+    hintRaw === "SURFISTA"
+  ) {
+    cookieStore.set(COOKIE_LOGIN_HINT, hintRaw, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 900,
+    });
+  } else {
+    cookieStore.delete(COOKIE_LOGIN_HINT);
+  }
+
+  await signIn("google", { redirectTo: "/panel" });
 }
 
 /**
  * Inicia el flujo OAuth con Google marcando el alta automática como JUEZ
- * para permitir el registro directo en `/jurado` y `/jurado/[evento]`.
+ * desde el portal público de un evento (`/jurado` y `/jurado/[evento]`).
  */
 export async function continuarConGoogleComoJuezAction(
   formData: FormData
 ): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.set("ps_registro_tipo", "JUEZ", {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 600,
+  });
+  cookieStore.set("ps_registro_origen", "jurado_evento", {
     httpOnly: true,
     sameSite: "lax",
     path: "/",

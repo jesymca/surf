@@ -17,6 +17,7 @@ import {
   inscripciones,
   catalogoCampeonatos,
   surfistaParticipaciones,
+  solicitudesRolJuez,
 } from "./surfistas";
 import {
   series,
@@ -43,6 +44,9 @@ export const usuariosRelations = relations(usuarios, ({ one, many }) => ({
     references: [surfistas.usuarioId],
   }),
   eventosComoJurado: many(eventoJurados),
+  solicitudesRolJuez: many(solicitudesRolJuez, {
+    relationName: "solicitudes_usuario",
+  }),
 }));
 
 export const perfilesJuradoRelations = relations(perfilesJurado, ({ one }) => ({
@@ -149,7 +153,28 @@ export const surfistasRelations = relations(surfistas, ({ one, many }) => ({
   }),
   inscripciones: many(inscripciones),
   participaciones: many(surfistaParticipaciones),
+  solicitudesRolJuez: many(solicitudesRolJuez),
 }));
+
+export const solicitudesRolJuezRelations = relations(
+  solicitudesRolJuez,
+  ({ one }) => ({
+    usuario: one(usuarios, {
+      fields: [solicitudesRolJuez.usuarioId],
+      references: [usuarios.id],
+      relationName: "solicitudes_usuario",
+    }),
+    surfista: one(surfistas, {
+      fields: [solicitudesRolJuez.surfistaId],
+      references: [surfistas.id],
+    }),
+    revisadoPor: one(usuarios, {
+      fields: [solicitudesRolJuez.revisadoPorId],
+      references: [usuarios.id],
+      relationName: "solicitudes_revisor",
+    }),
+  })
+);
 
 export const catalogoCampeonatosRelations = relations(
   catalogoCampeonatos,

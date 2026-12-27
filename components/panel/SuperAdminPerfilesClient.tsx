@@ -13,6 +13,7 @@ import {
 import {
   crearUsuarioGlobalAction,
   editarUsuarioGlobalAction,
+  eliminarDefinitivamenteUsuarioAdminAction,
   gestionarEstadoUsuarioGlobalAction,
 } from "@/app/(panel)/panel/super-admin/perfiles/actions";
 import { BadgeEstado } from "@/components/ui/BadgeEstado";
@@ -187,6 +188,24 @@ export function SuperAdminPerfilesClient({
       return;
     }
     toast.exito(res.mensaje ?? "Acción aplicada.");
+    router.refresh();
+  };
+
+  const manejarEliminarDefinitivo = async (u: UsuarioGlobalDTO) => {
+    const ok = await confirmar({
+      titulo: "Eliminar usuario definitivamente",
+      mensaje: `¿Confirmas eliminar permanentemente a "${u.nombre}" (${u.email})? Se eliminarán sus credenciales, ficha vinculada y fotos en R2. Esta acción queda auditada y no se puede deshacer.`,
+      textoConfirmar: "Eliminar definitivamente",
+      variante: "peligro",
+    });
+    if (!ok) return;
+
+    const res = await eliminarDefinitivamenteUsuarioAdminAction(u.id);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.exito(res.mensaje ?? "Usuario eliminado definitivamente.");
     router.refresh();
   };
 
@@ -365,12 +384,26 @@ export function SuperAdminPerfilesClient({
                                 void manejarAccionEstado(u, "ELIMINAR")
                               }
                               aria-label={`Archivar ${u.nombre}`}
-                              className="boton-tactil inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-foam-dark bg-white px-2.5 py-1 text-xs font-semibold text-coral hover:bg-coral/10"
+                              className="boton-tactil inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-foam-dark bg-white px-2.5 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-50"
                             >
-                              <Trash2 className="size-3.5" aria-hidden="true" />
+                              <ArchiveRestore
+                                className="size-3.5"
+                                aria-hidden="true"
+                              />
+                              <span>Archivar</span>
                             </button>
                           )
                         ) : null}
+
+                        <button
+                          type="button"
+                          onClick={() => void manejarEliminarDefinitivo(u)}
+                          aria-label={`Eliminar ${u.nombre}`}
+                          className="boton-tactil inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-coral/35 bg-white px-2.5 py-1 text-xs font-semibold text-coral hover:bg-coral/10"
+                        >
+                          <Trash2 className="size-3.5" aria-hidden="true" />
+                          <span>Eliminar</span>
+                        </button>
                       </div>
                     </td>
                   </tr>

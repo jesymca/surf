@@ -1,6 +1,6 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "@/db/client";
-import { eventos, usuarios } from "@/db/schema";
+import { eventos, solicitudesRolJuez, usuarios } from "@/db/schema";
 import { requireRol } from "@/lib/permissions";
 import { SuperAdminJuradosClient } from "@/components/panel/SuperAdminJuradosClient";
 
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function SuperAdminJuradosPage() {
   await requireRol("SUPER_ADMIN");
 
-  const [juecesDb, eventosDb] = await Promise.all([
+  const [juecesDb, eventosDb, solicitudesDb] = await Promise.all([
     db.query.usuarios.findMany({
       where: eq(usuarios.rol, "JUEZ"),
       orderBy: [desc(usuarios.createdAt)],
@@ -38,10 +38,45 @@ export default async function SuperAdminJuradosPage() {
       .from(eventos)
       .where(and(eq(eventos.soloDemo, false), isNull(eventos.deletedAt)))
       .orderBy(desc(eventos.fechaInicio)),
+    db.query.solicitudesRolJuez.findMany({
+      orderBy: [desc(solicitudesRolJuez.createdAt)],
+      with: {
+        usuario: {
+          columns: { id: true, nombre: true, email: true, rol: true },
+        },
+        surfista: {
+          columns: {
+            id: true,
+            nombre: true,
+            apellido: true,
+            documento: true,
+            fotoUrl: true,
+          },
+        },
+      },
+    }),
   ]);
 
   return (
     <SuperAdminJuradosClient
+      solicitudesAscenso={solicitudesDb.map((s) => ({
+        id: s.id,
+        usuarioId: s.usuarioId,
+        nombreUsuario: s.surfista
+          ? `${s.surfista.nombre} ${s.surfista.apellido}`
+          : s.usuario.nombre,
+        emailUsuario: s.usuario.email,
+        documentoSurfista: s.surfista?.documento ?? null,
+        estado: s.estado,
+        cargoDeseado: s.cargoSolicitado,
+        especialidad: s.especialidad,
+        certificacion: s.certificacion,
+        experienciaAnos: s.experienciaAnos,
+        motivacion: s.motivo ?? "",
+        respuestaAdmin: s.respuestaAdmin,
+        createdAt: s.createdAt,
+        revisadoAt: s.revisadoAt,
+      }))}
       jurados={juecesDb.map((u) => ({
         usuarioId: u.id,
         fichaId: u.perfilJurado?.id ?? null,

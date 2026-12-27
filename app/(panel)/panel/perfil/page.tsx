@@ -2,6 +2,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db/client";
 import { perfilesJurado, usuarios } from "@/db/schema";
 import { requireAuth } from "@/lib/permissions";
+import { obtenerPerfilSurfistaPorUsuario } from "@/lib/queries/surfistas";
 import { PerfilClient } from "@/components/panel/PerfilClient";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function PerfilPage() {
   const user = await requireAuth();
-  const [usuarioDb, fichaJurado] = await Promise.all([
+  const [usuarioDb, fichaJurado, perfilSurfista] = await Promise.all([
     db.query.usuarios.findFirst({
       where: eq(usuarios.id, user.id),
       with: {
@@ -26,6 +27,7 @@ export default async function PerfilPage() {
         isNull(perfilesJurado.deletedAt)
       ),
     }),
+    obtenerPerfilSurfistaPorUsuario(user.id),
   ]);
 
   if (!usuarioDb) {
@@ -65,6 +67,15 @@ export default async function PerfilPage() {
               fotoUrl: fichaJurado.fotoUrl ?? usuarioDb.avatarUrl ?? null,
               publico: fichaJurado.publico,
               disponible: fichaJurado.disponible,
+            }
+          : null,
+        perfilSurfista: perfilSurfista
+          ? {
+              id: perfilSurfista.id,
+              nombre: perfilSurfista.nombre,
+              apellido: perfilSurfista.apellido,
+              documento: perfilSurfista.documento,
+              disciplinaPrincipal: perfilSurfista.disciplinaPrincipal,
             }
           : null,
       }}

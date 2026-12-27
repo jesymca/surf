@@ -7,6 +7,8 @@ import {
   ArchiveRestore,
   CalendarPlus,
   Camera,
+  CheckCircle2,
+  Clock,
   Edit3,
   ExternalLink,
   Loader2,
@@ -14,12 +16,15 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  XCircle,
 } from "lucide-react";
 import {
   asignarEventoAJuradoAdminAction,
   crearJuradoAdminAction,
   editarJuradoAdminAction,
+  eliminarDefinitivamenteJuradoAdminAction,
   eliminarORestaurarJuradoAdminAction,
+  responderSolicitudJuezSuperAdminAction,
 } from "@/app/(panel)/panel/super-admin/jurados/actions";
 import { CampoDocumentoIdentidad } from "@/components/shared/CampoDocumentoIdentidad";
 import { BadgeEstado } from "@/components/ui/BadgeEstado";
@@ -67,10 +72,29 @@ export interface JuradoAdminDTO {
 /**
  * Consola CRUD integral de Jurados y fotografías R2 para SUPER_ADMIN.
  */
+export interface SolicitudAscensoJuezAdminDTO {
+  id: string;
+  usuarioId: string;
+  nombreUsuario: string;
+  emailUsuario: string;
+  documentoSurfista: string | null;
+  estado: "PENDIENTE" | "APROBADA" | "RECHAZADA";
+  cargoDeseado: string;
+  especialidad: string | null;
+  certificacion: string | null;
+  experienciaAnos: number | null;
+  motivacion: string;
+  respuestaAdmin: string | null;
+  createdAt: string;
+  revisadoAt: string | null;
+}
+
 export function SuperAdminJuradosClient({
+  solicitudesAscenso = [],
   jurados,
   eventosDisponibles,
 }: {
+  solicitudesAscenso?: SolicitudAscensoJuezAdminDTO[];
   jurados: JuradoAdminDTO[];
   eventosDisponibles: Array<{
     id: string;
@@ -82,6 +106,58 @@ export function SuperAdminJuradosClient({
   const router = useRouter();
   const toast = useToast();
   const confirmar = useConfirmar();
+
+  const [modalRechazoSol, setModalRechazoSol] =
+    React.useState<SolicitudAscensoJuezAdminDTO | null>(null);
+  const [motivoRechazoSol, setMotivoRechazoSol] = React.useState("");
+  const [procesandoSolId, setProcesandoSolId] = React.useState<string | null>(null);
+
+  const manejarAprobarSolicitud = async (s: SolicitudAscensoJuezAdminDTO) => {
+    const ok = await confirmar({
+      titulo: "Aprobar ascenso a Juez Oficial",
+      mensaje: `¿Habilitar a "${s.nombreUsuario}" (${s.emailUsuario}) como Juez Oficial en el cargo "${s.cargoDeseado}"? Mantendrá su ficha deportiva de Surfista y quedará bloqueado para juzgar sus propios heats.`,
+      textoConfirmar: "Aprobar como Juez",
+      variante: "primario",
+    });
+    if (!ok) return;
+
+    setProcesandoSolId(s.id);
+    try {
+      const res = await responderSolicitudJuezSuperAdminAction({
+        solicitudId: s.id,
+        decision: "APROBAR",
+      });
+      if (!res.ok) toast.error(res.error);
+      else {
+        toast.exito(res.mensaje ?? "Solicitud aprobada.");
+        router.refresh();
+      }
+    } finally {
+      setProcesandoSolId(null);
+    }
+  };
+
+  const manejarRechazarSolicitud = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modalRechazoSol) return;
+    setProcesandoSolId(modalRechazoSol.id);
+    try {
+      const res = await responderSolicitudJuezSuperAdminAction({
+        solicitudId: modalRechazoSol.id,
+        decision: "RECHAZAR",
+        respuestaAdmin: motivoRechazoSol,
+      });
+      if (!res.ok) toast.error(res.error);
+      else {
+        toast.exito(res.mensaje ?? "Solicitud rechazada.");
+        setModalRechazoSol(null);
+        setMotivoRechazoSol("");
+        router.refresh();
+      }
+    } finally {
+      setProcesandoSolId(null);
+    }
+  };
 
   const [busqueda, setBusqueda] = React.useState("");
   const [mostrarArchivados, setMostrarArchivados] = React.useState(false);
@@ -307,6 +383,23 @@ export function SuperAdminJuradosClient({
     }
   };
 
+  const manejarEliminarDefinitivo = async (j: JuradoAdminDTO) => {
+    const ok = await confirmar({
+      titulo: "Eliminar jurado definitivamente",
+      mensaje: `¿Confirmas eliminar permanentemente a "${j.nombreCompleto}"? Se borrará su cuenta, ficha pública y foto en R2. Esta acción queda auditada.`,
+      textoConfirmar: "Eliminar definitivamente",
+      variante: "peligro",
+    });
+    if (!ok) return;
+
+    const res = await eliminarDefinitivamenteJuradoAdminAction(j.usuarioId);
+    if (!res.ok) toast.error(res.error);
+    else {
+      toast.exito(res.mensaje ?? "Jurado eliminado definitivamente.");
+      router.refresh();
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 rounded-2xl border border-foam-dark bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
@@ -339,6 +432,87 @@ export function SuperAdminJuradosClient({
           </button>
         </div>
       </div>
+
+      {solicitudesAscenso.length > 0 ? (
+        <section className="space-y-3 rounded-2xl border border-sun-dark/40 bg-sand-light/60 p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 font-display text-lg font-bold text-ocean">
+                <Clock className="size-5 text-sun-dark" aria-hidden="true" />
+                <span>
+                  Solicitudes de Surfistas para ser Juez Oficial (
+                  {solicitudesAscenso.filter((s) => s.estado === "PENDIENTE").length}{" "}
+                  pendientes)
+                </span>
+              </h2>
+              <p className="text-xs text-slate-700">
+                Únicamente el Super Administrador puede aprobar o rechazar el escalamiento de un Surfista a Juez Oficial.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {solicitudesAscenso.slice(0, 10).map((s) => (
+              <div
+                key={s.id}
+                className="flex flex-col justify-between gap-3 rounded-xl border border-foam-dark bg-white p-4"
+              >
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-bold text-ocean uppercase">
+                      {s.nombreUsuario}
+                    </p>
+                    <BadgeEstado estado={s.estado} tamano="sm" />
+                  </div>
+                  <p className="font-mono text-xs text-slate-600">
+                    {s.emailUsuario}
+                    {s.documentoSurfista ? ` · ${s.documentoSurfista}` : ""}
+                  </p>
+                  <p className="text-xs font-semibold text-ocean-light">
+                    Cargo solicitado: {s.cargoDeseado}
+                    {s.certificacion ? ` · ${s.certificacion}` : ""}
+                    {s.experienciaAnos !== null
+                      ? ` · ${s.experienciaAnos} año(s)`
+                      : ""}
+                  </p>
+                  <p className="text-xs text-slate-700">{s.motivacion}</p>
+                  {s.respuestaAdmin ? (
+                    <p className="text-[11px] font-medium text-slate-500">
+                      Respuesta admin: {s.respuestaAdmin}
+                    </p>
+                  ) : null}
+                </div>
+
+                {s.estado === "PENDIENTE" ? (
+                  <div className="flex flex-wrap justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={procesandoSolId === s.id}
+                      onClick={() => void manejarAprobarSolicitud(s)}
+                      className="boton-tactil inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-[#15803d] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#166534] disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                      <span>Aprobar como Juez</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={procesandoSolId === s.id}
+                      onClick={() => {
+                        setModalRechazoSol(s);
+                        setMotivoRechazoSol("");
+                      }}
+                      className="boton-tactil inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-coral px-3 py-1.5 text-xs font-bold text-white hover:bg-[#d12d35] disabled:opacity-50"
+                    >
+                      <XCircle className="size-3.5" aria-hidden="true" />
+                      <span>Rechazar</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-foam-dark bg-white p-4">
         <div className="relative flex-1 min-w-[240px]">
@@ -486,14 +660,19 @@ export function SuperAdminJuradosClient({
                               j.deletedAt ? "RESTAURAR" : "ELIMINAR"
                             )
                           }
+                          className="boton-tactil inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50"
+                        >
+                          <ArchiveRestore className="size-3.5" />
+                          <span>{j.deletedAt ? "Restaurar" : "Archivar"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void manejarEliminarDefinitivo(j)}
+                          aria-label={`Eliminar ${j.nombreCompleto}`}
                           className="boton-tactil inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-coral/35 bg-white px-2.5 py-1 text-xs font-semibold text-coral hover:bg-coral/5"
                         >
-                          {j.deletedAt ? (
-                            <ArchiveRestore className="size-3.5" />
-                          ) : (
-                            <Trash2 className="size-3.5" />
-                          )}
-                          <span>{j.deletedAt ? "Restaurar" : "Archivar"}</span>
+                          <Trash2 className="size-3.5" />
+                          <span>Eliminar</span>
                         </button>
                       </div>
                     </td>
@@ -841,6 +1020,56 @@ export function SuperAdminJuradosClient({
             })}
           </div>
         ) : null}
+      </DialogoModal>
+
+      {/* Modal Rechazar Solicitud de Ascenso */}
+      <DialogoModal
+        abierto={Boolean(modalRechazoSol)}
+        alCerrar={() => setModalRechazoSol(null)}
+        tamano="md"
+        titulo="Rechazar solicitud para ser Juez Oficial"
+        descripcion={
+          modalRechazoSol
+            ? `Indica el motivo del rechazo para ${modalRechazoSol.nombreUsuario}.`
+            : undefined
+        }
+      >
+        <form onSubmit={(e) => void manejarRechazarSolicitud(e)} className="space-y-4">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="motivo-rechazo-sol"
+              className="block text-sm font-semibold text-ocean"
+            >
+              Motivo del rechazo *
+            </label>
+            <textarea
+              id="motivo-rechazo-sol"
+              rows={3}
+              required
+              minLength={4}
+              value={motivoRechazoSol}
+              onChange={(e) => setMotivoRechazoSol(e.target.value)}
+              placeholder="Ej. Requiere completar taller de juzgamiento oficial previo..."
+              className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm text-ocean"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setModalRechazoSol(null)}
+              className="rounded-lg border border-foam-dark px-4 py-2 text-sm font-semibold text-ocean"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={Boolean(procesandoSolId)}
+              className="rounded-lg bg-coral px-4 py-2 text-sm font-bold text-white hover:bg-[#d12d35] disabled:opacity-50"
+            >
+              Confirmar rechazo
+            </button>
+          </div>
+        </form>
       </DialogoModal>
     </div>
   );

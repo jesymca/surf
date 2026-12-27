@@ -16,8 +16,8 @@
 ```text
 app/
 ├── (public)/          # Portal público: landing, /[eventoSlug] (monitor en vivo), /eventos (5 pestañas), /jurado y /jurado/[eventoSlug], /surfistas y /surfistas/[surfistaId], clubes, buscar, planes
-├── (auth)/            # Login (Credentials + Google + cuentas prueba federacion/juez/surfista), registro unificado por perfil, cambio forzado de clave
-├── (panel)/           # Panel privado aislado por rol (SUPER_ADMIN, ADMIN_CLIENTE, ORGANIZADOR, JUEZ, SURFISTA, LECTOR) e incluye /panel/surfista, /panel/super-admin/surfistas y /panel/super-admin/jurados
+├── (auth)/            # Login (selector 4 perfiles, Credentials + Google + cuentas prueba), /completar-registro (diálogo Google primer ingreso), registro unificado por perfil (con RIF), cambio forzado de clave
+├── (panel)/           # Panel privado aislado por rol (SUPER_ADMIN con gestión/eliminación definitiva, ADMIN_CLIENTE con RIF, ORGANIZADOR, JUEZ con perfil dual Surfista opcional, SURFISTA con solicitud de ascenso a Juez, LECTOR)
 ├── api/               # Auth, tasa BCV, podio SSE, vivo JSON, upload R2, jurados + SSE, surfistas/búsqueda global + catálogo compartido, PDFs, cron diario, health
 ├── globals.css        # Tokens cromáticos Ocean/Sand/Sun/Coral, curvas Emil Kowalski, Scroll Craft, Drawer móvil
 ├── not-found.tsx      # Página 404 personalizada
@@ -33,11 +33,12 @@ components/
 ├── public/            # EventoEnVivoMonitorClient, ReproductorTransmisionesVivo (YT/IG/TikTok), PodioEnVivo (SSE), JuradoDirectorioClient, JuradoEventoPortalClient, SurfistasDirectorioClient
 └── panel/             # PanelShell, ModalPagosTemporada, SuperAdminEventosClient, SuperAdminJuradosClient, SuperAdminSurfistasClient, SurfistaPerfilPanelClient, JuezCaptura, JuezAsignacionesListener
 db/
-├── schema/            # auth.ts (perfilesJurado + doc), tenants.ts, eventos.ts (transmisiones + eventoJurados), surfistas.ts (catalogoCampeonatos + surfistaParticipaciones), competicion.ts, relations.ts, index.ts
+├── schema/            # auth.ts (perfilesJurado + doc), tenants.ts (clientes.rif), eventos.ts (transmisiones + eventoJurados), surfistas.ts (catalogoCampeonatos + surfistaParticipaciones + solicitudesRolJuez), competicion.ts, relations.ts, index.ts
 ├── client.ts          # Conexión libSQL + Drizzle
 └── seed.ts            # Semilla SUPER_ADMIN, cuentas de prueba (federacion, juez, surfista), disciplinas, config global y evento demo exclusivo
 lib/
-├── services/          # ServicioBase, ServicioAuditoria, ServicioTasaBcv, ServicioConfiguracion, ServicioSuscripciones, ServicioR2, ServicioPuntuacionVivo, ServicioEventosCompletos
+├── auth/              # google-pendiente.ts (cookie HMAC-SHA256 y token single-use de onboarding Google)
+├── services/          # ServicioBase, ServicioAuditoria, ServicioTasaBcv, ServicioConfiguracion, ServicioSuscripciones, ServicioR2, ServicioPuntuacionVivo, ServicioEventosCompletos, ServicioEliminacionAdmin
 ├── realtime/          # bus.ts (canal SSE 0 ms por evento y altas de jurados en vivo)
 ├── surf/              # transmisiones.ts, sorteo-series.ts, progresion.ts, puntajes.ts, podio.ts, cronograma.ts, constantes.ts, documentos.ts
 ├── queries/           # Consultas aisladas por tenant, jurados públicos/selector/evento, surfistas/catálogo compartido y podio SSE en vivo
@@ -73,7 +74,8 @@ public/
 | `ServicioR2` | `lib/services/ServicioR2.ts` | Subida y eliminación segura en Cloudflare R2 (SigV4 + magic-bytes) para flyers, jurados y surfistas |
 | `CampoDocumentoIdentidad` | `components/shared/CampoDocumentoIdentidad.tsx` | Selector uniforme `V-`, `E-` y `PASAPORTE` (extranjeros sin cédula) normalizado en MAYÚSCULAS |
 | `BuscadorSurfistasGlobal` | `components/shared/BuscadorSurfistasGlobal.tsx` | Búsqueda global en tiempo real de surfistas por nombre, apellido, procedencia y documento para cualquier federación |
-| `ServicioPuntuacionVivo` | `lib/services/ServicioPuntuacionVivo.ts` | Motor central de puntuación de olas e heats desde `/jurado/[evento]` o `/panel/juez` con emisión SSE instantánea |
+| `ServicioPuntuacionVivo` | `lib/services/ServicioPuntuacionVivo.ts` | Motor central de puntuación de olas e heats desde `/jurado/[evento]` o `/panel/juez` con bloqueo de conflicto juez-surfista y SSE instantánea |
+| `ServicioEliminacionAdmin` | `lib/services/ServicioEliminacionAdmin.ts` | Eliminación definitiva en cascada segura (clientes, usuarios, jurados, surfistas y eventos) con limpieza R2 |
 | `ReproductorTransmisionesVivo` | `components/public/ReproductorTransmisionesVivo.tsx` | Reproductor único o multipantalla (YouTube, Instagram y TikTok) sin recarga |
 
 ---

@@ -5,15 +5,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Camera,
+  Clock,
   ExternalLink,
   Loader2,
   Plus,
   Save,
   Search,
+  ShieldAlert,
+  ShieldCheck,
   Trash2,
   Trophy,
   Waves,
 } from "lucide-react";
+import { solicitarAscensoAJuezAction } from "@/app/(panel)/panel/surfista/actions";
 import { CampoDocumentoIdentidad } from "@/components/shared/CampoDocumentoIdentidad";
 import { useConfirmar } from "@/components/ui/ModalConfirmacion";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -54,11 +58,28 @@ export interface PerfilSurfistaPanelDTO {
  * deportiva (normalizada en MAYÚSCULAS, con cédula V-/E-/Pasaporte y foto R2)
  * y gestionar sus campeonatos participados alimentando el catálogo compartido.
  */
+export interface SolicitudRolJuezResumenDTO {
+  id: string;
+  estado: "PENDIENTE" | "APROBADA" | "RECHAZADA";
+  cargoDeseado: string;
+  especialidad: string | null;
+  certificacion: string | null;
+  experienciaAnos: number | null;
+  motivacion: string;
+  respuestaAdmin: string | null;
+  createdAt: string;
+  revisadoAt: string | null;
+}
+
 export function SurfistaPerfilPanelClient({
+  rolUsuario = "SURFISTA",
+  solicitudJuezInicial = null,
   perfilInicial,
   usuarioNombreFallback,
   campeonatosIniciales,
 }: {
+  rolUsuario?: string;
+  solicitudJuezInicial?: SolicitudRolJuezResumenDTO | null;
   perfilInicial: PerfilSurfistaPanelDTO | null;
   usuarioNombreFallback: string;
   campeonatosIniciales: CampeonatoCatalogoDTO[];
@@ -143,6 +164,37 @@ export function SurfistaPerfilPanelClient({
   >(campeonatosIniciales);
   const [buscandoCamp, setBuscandoCamp] = React.useState(false);
   const [agregandoCamp, setAgregandoCamp] = React.useState(false);
+
+  // Solicitud de ascenso a Juez Oficial (solo cuentas SURFISTA)
+  const [cargoSol, setCargoSol] = React.useState("JUEZ DE PANEL");
+  const [especialidadSol, setEspecialidadSol] = React.useState("");
+  const [certificacionSol, setCertificacionSol] = React.useState("");
+  const [experienciaSol, setExperienciaSol] = React.useState("");
+  const [motivacionSol, setMotivacionSol] = React.useState("");
+  const [enviandoSolicitud, setEnviandoSolicitud] = React.useState(false);
+
+  const manejarSolicitarJuez = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setEnviandoSolicitud(true);
+    try {
+      const res = await solicitarAscensoAJuezAction({
+        cargoSolicitado: cargoSol,
+        especialidad: especialidadSol.trim() || null,
+        certificacion: certificacionSol.trim() || null,
+        experienciaAnos: experienciaSol.trim() ? Number(experienciaSol) : null,
+        motivo: motivacionSol,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.exito(res.mensaje ?? "Solicitud enviada al Super Administrador.");
+      setMotivacionSol("");
+      router.refresh();
+    } finally {
+      setEnviandoSolicitud(false);
+    }
+  };
 
   React.useEffect(() => {
     return () => {
@@ -811,6 +863,158 @@ export function SurfistaPerfilPanelClient({
           </div>
         )}
       </section>
+
+      {rolUsuario === "JUEZ" ? (
+        <div className="flex items-start gap-3 rounded-2xl border border-ocean-light/40 bg-foam/70 p-4 text-xs text-ocean">
+          <ShieldAlert className="mt-0.5 size-5 shrink-0 text-ocean-light" aria-hidden="true" />
+          <p>
+            Tienes habilitado tu <strong>perfil dual de Juez + Surfista</strong>. Podrás inscribirte y competir normalmente,
+            pero por reglamento oficial el sistema bloqueará que puntúes o cierres cualquier heat donde participes.
+          </p>
+        </div>
+      ) : null}
+
+      {rolUsuario === "SURFISTA" ? (
+        <section className="space-y-4 rounded-2xl border border-foam-dark bg-white p-5 shadow-xs sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-9 items-center justify-center rounded-xl bg-ocean text-sun">
+                <ShieldCheck className="size-4" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="font-display text-lg font-bold text-ocean">
+                  Solicitar acceso también como Juez Oficial
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Si deseas escalar y formar parte del cuerpo de jueces, envía tu solicitud.
+                  Únicamente el <strong>Super Administrador</strong> puede aprobar esta habilitación.
+                </p>
+              </div>
+            </div>
+
+            {solicitudJuezInicial ? (
+              <span
+                className={
+                  solicitudJuezInicial.estado === "APROBADA"
+                    ? "rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900"
+                    : solicitudJuezInicial.estado === "PENDIENTE"
+                      ? "rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900"
+                      : "rounded-full bg-rose-100 px-3 py-1 text-xs font-bold text-rose-900"
+                }
+              >
+                Solicitud {solicitudJuezInicial.estado}
+              </span>
+            ) : null}
+          </div>
+
+          {solicitudJuezInicial?.estado === "PENDIENTE" ? (
+            <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-950">
+              <Clock className="mt-0.5 size-5 shrink-0 text-amber-700" aria-hidden="true" />
+              <div className="space-y-1">
+                <p className="font-bold">
+                  Tu solicitud para {solicitudJuezInicial.cargoDeseado} está en revisión por el Super Administrador.
+                </p>
+                <p className="text-amber-900">
+                  Motivo enviado: {solicitudJuezInicial.motivacion}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={manejarSolicitarJuez} className="space-y-4">
+              {solicitudJuezInicial?.estado === "RECHAZADA" ? (
+                <div className="rounded-xl border border-coral/40 bg-coral/10 p-3 text-xs text-coral-dark">
+                  Tu solicitud anterior fue rechazada:{" "}
+                  <strong>{solicitudJuezInicial.respuestaAdmin || "Sin motivo detallado"}</strong>.
+                  Puedes actualizar tu respaldo y volver a postularte.
+                </div>
+              ) : null}
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-ocean">
+                    Cargo al que aspiras *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={cargoSol}
+                    onChange={(e) => setCargoSol(e.target.value.toUpperCase())}
+                    placeholder="JUEZ DE PANEL"
+                    className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm uppercase text-ocean"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-ocean">
+                    Especialidad
+                  </label>
+                  <input
+                    type="text"
+                    value={especialidadSol}
+                    onChange={(e) => setEspecialidadSol(e.target.value.toUpperCase())}
+                    placeholder="TABLA CORTA / BODYBOARD"
+                    className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm uppercase text-ocean"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-ocean">
+                    Certificación / Nivel
+                  </label>
+                  <input
+                    type="text"
+                    value={certificacionSol}
+                    onChange={(e) => setCertificacionSol(e.target.value.toUpperCase())}
+                    placeholder="ISA LEVEL 1"
+                    className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm uppercase text-ocean"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-ocean">
+                    Años de experiencia
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={60}
+                    value={experienciaSol}
+                    onChange={(e) => setExperienciaSol(e.target.value)}
+                    placeholder="2"
+                    className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm text-ocean"
+                  />
+                </div>
+                <div className="space-y-1 sm:col-span-2 lg:col-span-4">
+                  <label className="block text-xs font-bold text-ocean">
+                    Trayectoria y justificación de la petición *
+                  </label>
+                  <textarea
+                    rows={2}
+                    required
+                    minLength={10}
+                    value={motivacionSol}
+                    onChange={(e) => setMotivacionSol(e.target.value)}
+                    placeholder="Describe tu experiencia como competidor o juez auxiliar en campeonatos oficiales..."
+                    className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm text-ocean"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={enviandoSolicitud}
+                  className="boton-tactil inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-ocean px-5 py-2 text-xs font-bold text-white hover:bg-ocean-deep disabled:opacity-55"
+                >
+                  <ShieldCheck className="size-4 text-sun" aria-hidden="true" />
+                  <span>
+                    {enviandoSolicitud
+                      ? "Enviando solicitud..."
+                      : "Enviar solicitud al Super Administrador"}
+                  </span>
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+      ) : null}
     </div>
   );
 }

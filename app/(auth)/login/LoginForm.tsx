@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Building2,
+  Compass,
+  Info,
   LogIn,
   ShieldCheck,
   Sparkles,
@@ -12,6 +14,7 @@ import {
 } from "lucide-react";
 import { CampoContrasena } from "@/components/ui/CampoContrasena";
 import { useToast } from "@/components/ui/ToastProvider";
+import type { PerfilGoogleOnboarding } from "@/lib/auth/google-pendiente";
 import { BotonGoogleOAuth } from "../_components/BotonGoogleOAuth";
 import { continuarConGoogleAction, iniciarSesionAction } from "./actions";
 
@@ -22,8 +25,41 @@ export interface LoginFormProps {
   modoDemoSugerido?: boolean;
 }
 
+const SELECTOR_PERFILES: Array<{
+  id: PerfilGoogleOnboarding;
+  titulo: string;
+  subtitulo: string;
+  icono: React.ReactNode;
+}> = [
+  {
+    id: "FEDERACION",
+    titulo: "Federación / Club",
+    subtitulo: "Organizaciones afiliadas",
+    icono: <Building2 className="size-4" aria-hidden="true" />,
+  },
+  {
+    id: "INDEPENDIENTE",
+    titulo: "Independiente",
+    subtitulo: "Organizador autónomo",
+    icono: <Compass className="size-4" aria-hidden="true" />,
+  },
+  {
+    id: "JUEZ",
+    titulo: "Juez Oficial",
+    subtitulo: "Mesa de juzgamiento",
+    icono: <ShieldCheck className="size-4" aria-hidden="true" />,
+  },
+  {
+    id: "SURFISTA",
+    titulo: "Surfista",
+    subtitulo: "Atleta y trayectoria",
+    icono: <Waves className="size-4" aria-hidden="true" />,
+  },
+];
+
 const CUENTAS_PRUEBA = [
   {
+    perfilId: "FEDERACION" as const,
     usuario: "federacion",
     clave: "federacion",
     titulo: "Federación / Club",
@@ -32,6 +68,7 @@ const CUENTAS_PRUEBA = [
     icono: <Building2 className="size-4 text-ocean" aria-hidden="true" />,
   },
   {
+    perfilId: "JUEZ" as const,
     usuario: "juez",
     clave: "juez",
     titulo: "Juez Oficial",
@@ -40,6 +77,7 @@ const CUENTAS_PRUEBA = [
     icono: <ShieldCheck className="size-4 text-ocean" aria-hidden="true" />,
   },
   {
+    perfilId: "SURFISTA" as const,
     usuario: "surfista",
     clave: "surfista",
     titulo: "Surfista",
@@ -61,6 +99,8 @@ export function LoginForm({
   const router = useRouter();
   const toast = useToast();
 
+  const [perfilSeleccionado, setPerfilSeleccionado] =
+    React.useState<PerfilGoogleOnboarding>("FEDERACION");
   const [identificador, setIdentificador] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [erroresCampo, setErroresCampo] = React.useState<Record<string, string>>(
@@ -73,7 +113,13 @@ export function LoginForm({
 
   const identificadorId = React.useId();
 
-  const rellenarPrueba = (usuario: string, clave: string, titulo: string) => {
+  const rellenarPrueba = (
+    usuario: string,
+    clave: string,
+    titulo: string,
+    perfilId: PerfilGoogleOnboarding
+  ) => {
+    setPerfilSeleccionado(perfilId);
     setIdentificador(usuario);
     setPassword(clave);
     setErroresCampo({});
@@ -133,6 +179,7 @@ export function LoginForm({
   const googleConCallback = async () => {
     const fd = new FormData();
     fd.set("callbackUrl", callbackUrl);
+    fd.set("perfilHint", perfilSeleccionado);
     await continuarConGoogleAction(fd);
   };
 
@@ -153,6 +200,61 @@ export function LoginForm({
         </div>
 
         <div className="space-y-6 px-6 py-7 sm:px-8">
+          <div className="space-y-2.5">
+            <p className="text-xs font-bold tracking-wider text-ocean uppercase">
+              ¿Con qué perfil deseas ingresar?
+            </p>
+            <div
+              role="radiogroup"
+              aria-label="Selector de tipo de cuenta"
+              className="grid grid-cols-2 gap-2"
+            >
+              {SELECTOR_PERFILES.map((op) => {
+                const activo = perfilSeleccionado === op.id;
+                return (
+                  <button
+                    key={op.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={activo}
+                    onClick={() => setPerfilSeleccionado(op.id)}
+                    className={`boton-tactil flex items-start gap-2 rounded-xl border p-2.5 text-left transition-all ${
+                      activo
+                        ? "border-ocean bg-ocean text-white shadow-xs"
+                        : "border-foam-dark bg-foam/40 text-ocean hover:bg-foam"
+                    }`}
+                  >
+                    <span
+                      className={`mt-0.5 shrink-0 ${activo ? "text-sun" : "text-ocean-light"}`}
+                    >
+                      {op.icono}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-xs font-bold">
+                        {op.titulo}
+                      </span>
+                      <span
+                        className={`block truncate text-[11px] ${
+                          activo ? "text-foam-dark" : "text-slate-600"
+                        }`}
+                      >
+                        {op.subtitulo}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-start gap-2 rounded-xl border border-ocean-light/25 bg-foam/60 p-2.5 text-[11px] leading-snug text-slate-700">
+              <Info className="mt-0.5 size-3.5 shrink-0 text-ocean-light" aria-hidden="true" />
+              <p>
+                Las cuentas se mantienen separadas. Si tu usuario o cuenta de Google ya
+                está registrada en otra sección, el sistema abrirá automáticamente tu panel
+                real correspondiente.
+              </p>
+            </div>
+          </div>
+
           {errorGeneral ? (
             <div
               role="alert"
@@ -286,7 +388,9 @@ export function LoginForm({
 
               <button
                 type="button"
-                onClick={() => rellenarPrueba(c.usuario, c.clave, c.titulo)}
+                onClick={() =>
+                  rellenarPrueba(c.usuario, c.clave, c.titulo, c.perfilId)
+                }
                 className="boton-tactil inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-lg bg-sun px-3 py-1.5 text-xs font-bold text-ocean-deep hover:bg-sun-dark"
               >
                 Usar {c.usuario}

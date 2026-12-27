@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { desc, isNull, sql } from "drizzle-orm";
+import { desc, eq, isNull, sql } from "drizzle-orm";
 import {
   Activity,
   Award,
@@ -21,6 +21,7 @@ import {
   declaracionesPago,
   eventos,
   heats,
+  solicitudesRolJuez,
   surfistas,
   usuarios,
 } from "@/db/schema";
@@ -49,6 +50,7 @@ export default async function SuperAdminDashboardPage() {
     eventosTotal,
     surfistasTotal,
     heatsTotal,
+    solicitudesJuezPendientes,
     ultimasAuditorias,
   ] = await Promise.all([
     ServicioConfiguracion.obtenerConfiguracion(),
@@ -75,8 +77,13 @@ export default async function SuperAdminDashboardPage() {
       .from(surfistas)
       .where(isNull(surfistas.deletedAt)),
     db.select({ total: sql<number>`count(*)` }).from(heats),
+    db
+      .select({ total: sql<number>`count(*)` })
+      .from(solicitudesRolJuez)
+      .where(eq(solicitudesRolJuez.estado, "PENDIENTE")),
     db.select().from(auditoria).orderBy(desc(auditoria.createdAt)).limit(8),
   ]);
+  const totalSolicitudesJuez = Number(solicitudesJuezPendientes[0]?.total ?? 0);
 
   const resumenPrecios = ServicioConfiguracion.calcularResumenPrecios(config);
   const clientesReales = clientesLista.filter((c) => !c.esDemo);
@@ -133,6 +140,24 @@ export default async function SuperAdminDashboardPage() {
       </div>
 
       {/* KPIs principales */}
+      {totalSolicitudesJuez > 0 ? (
+        <div className="flex flex-col gap-3 rounded-2xl border border-sun-dark/50 bg-sand-light p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5 text-sm text-ocean">
+            <ShieldCheck className="mt-0.5 size-5 shrink-0 text-sun-dark" aria-hidden="true" />
+            <p>
+              Hay <strong>{totalSolicitudesJuez} solicitud(es) pendiente(s)</strong> de surfistas que piden habilitación como{" "}
+              <strong>Juez Oficial</strong>.
+            </p>
+          </div>
+          <Link
+            href="/panel/super-admin/jurados"
+            className="boton-tactil inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-xl bg-ocean px-4 py-2 text-xs font-bold text-white hover:bg-ocean-deep"
+          >
+            Revisar en Jurados
+          </Link>
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <TarjetaKpi
           titulo="Federaciones / Clientes"

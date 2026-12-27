@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db/client";
 import { clientes, planes, usuarios } from "@/db/schema";
 import { requireRol } from "@/lib/permissions";
+import { ServicioEliminacionAdmin } from "@/lib/services/ServicioEliminacionAdmin";
 import { ServicioSuscripciones } from "@/lib/services/ServicioSuscripciones";
 import { generarSlug } from "@/lib/utils";
 import {
@@ -97,6 +98,7 @@ export async function crearClienteAdminAction(entrada: {
         nombre: datos.nombre,
         slug: slugFinal,
         tipo: datos.tipo,
+        rif: datos.rif || null,
         pais: datos.pais || "VE",
         emailContacto: datos.emailContacto,
         telefonoContacto: datos.telefonoContacto || null,
@@ -192,6 +194,7 @@ export async function editarClienteAdminAction(
       .set({
         nombre: datos.nombre,
         tipo: datos.tipo,
+        rif: datos.rif !== undefined ? datos.rif || null : antes.rif,
         pais: datos.pais || "VE",
         emailContacto: datos.emailContacto,
         telefonoContacto: datos.telefonoContacto || null,
@@ -348,6 +351,60 @@ export async function eliminarORestaurarClienteAdminAction(
     return manejarErrorAccion(
       error,
       "No se pudo completar la acción sobre el cliente."
+    );
+  }
+}
+
+/**
+ * Elimina definitivamente una organización cliente, sus campeonatos, flyers en R2 y usuarios asociados.
+ */
+export async function eliminarDefinitivamenteClienteAdminAction(
+  clienteId: string,
+  motivo = "Eliminación definitiva de organización cliente desde Super Admin"
+): Promise<ResultadoAccion> {
+  try {
+    const admin = await requireRol("SUPER_ADMIN");
+    const antes = await db.query.clientes.findFirst({
+      where: eq(clientes.id, clienteId),
+    });
+    if (!antes) {
+      return { ok: false, error: "Organización no encontrada." };
+    }
+
+    await ServicioEliminacionAdmin.eliminarClienteDefinitivamente(
+      clienteId,
+      admin.id
+    );
+
+    await auditarAccionPanel({
+      usuario: admin,
+      clienteId: null,
+      accion: "ELIMINAR_CLIENTE_DEFINITIVO",
+      entidad: "clientes",
+      entidadId: clienteId,
+      datosAntes: antes,
+      datosDespues: null,
+      motivo,
+    });
+
+    revalidatePath("/panel/super-admin");
+    revalidatePath("/panel/super-admin/clientes");
+    revalidatePath("/panel/super-admin/perfiles");
+    revalidatePath("/panel/super-admin/eventos");
+    revalidatePath("/panel/super-admin/surfistas");
+    revalidatePath("/panel/super-admin/pagos");
+    revalidatePath("/panel/super-admin/auditoria");
+    revalidatePath("/eventos");
+    revalidatePath("/surfistas");
+
+    return {
+      ok: true,
+      mensaje: `Organización "${antes.nombre}" eliminada definitivamente.`,
+    };
+  } catch (error) {
+    return manejarErrorAccion(
+      error,
+      "No se pudo eliminar definitivamente el cliente."
     );
   }
 }

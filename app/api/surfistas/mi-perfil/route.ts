@@ -50,9 +50,9 @@ export async function PUT(req: NextRequest) {
         { status: 401 }
       );
     }
-    if (!["SURFISTA", "SUPER_ADMIN"].includes(user.rol)) {
+    if (!["SURFISTA", "JUEZ", "SUPER_ADMIN"].includes(user.rol)) {
       return NextResponse.json(
-        { ok: false, error: "Solo una cuenta de surfista puede editar esta ficha." },
+        { ok: false, error: "Solo una cuenta de surfista o juez habilitado puede editar esta ficha." },
         { status: 403 }
       );
     }
@@ -252,7 +252,7 @@ export async function POST(req: NextRequest) {
         { status: 401 }
       );
     }
-    if (!["SURFISTA", "SUPER_ADMIN"].includes(user.rol)) {
+    if (!["SURFISTA", "JUEZ", "SUPER_ADMIN"].includes(user.rol)) {
       return NextResponse.json(
         { ok: false, error: "No autorizado para agregar participaciones." },
         { status: 403 }

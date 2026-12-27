@@ -7,8 +7,10 @@ import { z } from "zod";
 import { db } from "@/db/client";
 import { clientes, planes, usuarios } from "@/db/schema";
 import { signIn } from "@/lib/auth";
+import { COOKIE_LOGIN_HINT } from "@/lib/auth/google-pendiente";
 import { ServicioAuditoria } from "@/lib/services/ServicioAuditoria";
 import { ServicioConfiguracion } from "@/lib/services/ServicioConfiguracion";
+import { normalizarRif } from "@/lib/surf/documentos";
 import { generarSlug } from "@/lib/utils";
 import { ZodRegistroSchema, formatearErroresZod } from "@/lib/validations";
 import { extraerIpDeHeaders } from "../_lib/seguridad";
@@ -40,6 +42,7 @@ export async function registrarOrganizacionAction(
     nombre: String(formData.get("nombre") ?? ""),
     nombreOrganizacion: String(formData.get("nombreOrganizacion") ?? ""),
     tipoOrganizacion: String(formData.get("tipoOrganizacion") ?? ""),
+    rif: String(formData.get("rif") ?? ""),
     pais: String(formData.get("pais") ?? "VE"),
     email: String(formData.get("email") ?? ""),
     telefono: String(formData.get("telefono") ?? ""),
@@ -99,6 +102,7 @@ export async function registrarOrganizacionAction(
       nombre: payload.nombreOrganizacion,
       slug: slugUnico,
       tipo: payload.tipoOrganizacion,
+      rif: payload.rif ? normalizarRif(payload.rif) : null,
       pais: payload.pais || "VE",
       emailContacto: emailNormalizado,
       telefonoContacto: payload.telefono ? payload.telefono : null,
@@ -180,36 +184,36 @@ export async function registrarseConGooglePorTipoAction(
   const tipoRaw = String(formData.get("tipo") ?? "FEDERACION")
     .trim()
     .toUpperCase();
-  const tipoSeguro =
-    tipoRaw === "JUEZ" || tipoRaw === "SURFISTA" ? tipoRaw : "FEDERACION";
-  const destino =
-    tipoSeguro === "JUEZ"
-      ? "/panel/juez"
-      : tipoSeguro === "SURFISTA"
-        ? "/panel/surfista"
-        : "/panel";
+  const hintSeguro =
+    tipoRaw === "JUEZ" || tipoRaw === "SURFISTA" || tipoRaw === "INDEPENDIENTE"
+      ? tipoRaw
+      : "FEDERACION";
 
   const cookieStore = await cookies();
-  cookieStore.set("ps_registro_tipo", tipoSeguro, {
+  cookieStore.delete("ps_registro_tipo");
+  cookieStore.delete("ps_registro_origen");
+  cookieStore.set(COOKIE_LOGIN_HINT, hintSeguro, {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    maxAge: 60 * 10,
+    maxAge: 900,
   });
 
-  await signIn("google", { redirectTo: destino });
+  await signIn("google", { redirectTo: "/panel" });
 }
 
 /**
- * Registra o ingresa con Google creando la organización en Consulta Gratuita automáticamente.
+ * Inicia el registro con Google abriendo el diálogo de selección de perfil en `/completar-registro` si es cuenta nueva.
  */
 export async function registrarseConGoogleAction(): Promise<void> {
   const cookieStore = await cookies();
-  cookieStore.set("ps_registro_tipo", "FEDERACION", {
+  cookieStore.delete("ps_registro_tipo");
+  cookieStore.delete("ps_registro_origen");
+  cookieStore.set(COOKIE_LOGIN_HINT, "FEDERACION", {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
-    maxAge: 60 * 10,
+    maxAge: 900,
   });
   await signIn("google", { redirectTo: "/panel" });
 }

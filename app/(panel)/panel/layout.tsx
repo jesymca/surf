@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db/client";
-import { clientes } from "@/db/schema";
+import { clientes, surfistas } from "@/db/schema";
 import { requireAuth } from "@/lib/permissions";
 import { ServicioConfiguracion } from "@/lib/services/ServicioConfiguracion";
 import { ServicioTasaBcv } from "@/lib/services/ServicioTasaBcv";
@@ -26,15 +26,22 @@ export default async function PanelLayout({
 }) {
   const user = await requireAuth();
 
-  const [configRaw, clienteRaw, tasaBcvInicial] = await Promise.all([
-    ServicioConfiguracion.obtenerConfiguracion(),
-    user.clienteId
-      ? db.query.clientes.findFirst({
-          where: eq(clientes.id, user.clienteId),
-        })
-      : Promise.resolve(null),
-    ServicioTasaBcv.obtenerTasaActual().catch((): TasaBcvDTO | null => null),
-  ]);
+  const [configRaw, clienteRaw, tasaBcvInicial, surfistaVinculado] =
+    await Promise.all([
+      ServicioConfiguracion.obtenerConfiguracion(),
+      user.clienteId
+        ? db.query.clientes.findFirst({
+            where: eq(clientes.id, user.clienteId),
+          })
+        : Promise.resolve(null),
+      ServicioTasaBcv.obtenerTasaActual().catch((): TasaBcvDTO | null => null),
+      user.rol === "JUEZ"
+        ? db.query.surfistas.findFirst({
+            where: and(eq(surfistas.usuarioId, user.id), isNull(surfistas.deletedAt)),
+            columns: { id: true },
+          })
+        : Promise.resolve(null),
+    ]);
 
   const usuarioDto: UsuarioPanelDTO = {
     id: user.id,
@@ -92,6 +99,7 @@ export default async function PanelLayout({
       cliente={clienteDto}
       configuracion={configuracionDto}
       tasaBcvInicial={tasaBcvInicial}
+      tienePerfilSurfista={Boolean(surfistaVinculado)}
     >
       {children}
     </PanelShell>

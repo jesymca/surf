@@ -2,7 +2,11 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db/client";
 import { eventos, heats } from "@/db/schema";
-import { getCurrentUser, requireNotDemo } from "@/lib/permissions";
+import {
+  ErrorPermisos,
+  getCurrentUser,
+  requireNotDemo,
+} from "@/lib/permissions";
 import { obtenerContextoJuradoEvento } from "@/lib/queries/jurados";
 import {
   cerrarHeatEnVivo,
@@ -128,6 +132,12 @@ export async function POST(
       { status: 200 }
     );
   } catch (error) {
+    if (error instanceof ErrorPermisos) {
+      return NextResponse.json(
+        { ok: false, error: error.message, codigo: error.codigo },
+        { status: error.status }
+      );
+    }
     const mensaje =
       error instanceof Error
         ? error.message

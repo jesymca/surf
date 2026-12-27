@@ -65,6 +65,7 @@ const authMiddleware = auth((req) => {
   if (
     pathname.startsWith("/panel/surfista") &&
     user.rol !== "SURFISTA" &&
+    user.rol !== "JUEZ" &&
     user.rol !== "SUPER_ADMIN"
   ) {
     return NextResponse.redirect(new URL("/panel", req.url));

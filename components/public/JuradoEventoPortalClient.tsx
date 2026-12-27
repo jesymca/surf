@@ -53,6 +53,7 @@ export interface HeatJuradoPortalDTO {
   horaFin: string | null;
   categoriaNombre: string;
   disciplinaCodigo: string;
+  enConflictoPropiaParticipacion: boolean;
   surfistas: Array<{
     heatSurfistaId: string;
     inscripcionId: string;
@@ -990,7 +991,7 @@ export function JuradoEventoPortalClient({
                   </p>
                 </div>
 
-                {heatActivo ? (
+                {heatActivo && !heatActivo.enConflictoPropiaParticipacion ? (
                   <div className="flex flex-wrap items-center gap-2">
                     {heatActivo.estado === "PROGRAMADO" ? (
                       <button
@@ -1071,11 +1072,27 @@ export function JuradoEventoPortalClient({
                           {h.nombre} · {h.categoriaNombre}
                         </span>
                         <span className="ml-1.5 font-mono text-[10px] opacity-80">
-                          ({h.estado})
+                          ({h.estado}
+                          {h.enConflictoPropiaParticipacion ? " · COMPITES AQUÍ" : ""})
                         </span>
                       </button>
                     ))}
                   </div>
+
+                  {heatActivo?.enConflictoPropiaParticipacion ? (
+                    <div className="flex items-start gap-3 rounded-2xl border border-coral/40 bg-coral/10 p-4 text-sm text-coral-dark">
+                      <ShieldAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+                      <div>
+                        <p className="font-bold">
+                          Compites como surfista en este heat — Inhabilitado para puntuar
+                        </p>
+                        <p className="text-xs">
+                          Por reglamento de imparcialidad, no puedes actuar como juez ni
+                          iniciar o cerrar un heat en el que participas.
+                        </p>
+                      </div>
+                    </div>
+                  ) : null}
 
                   {heatActivo ? (
                     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -1193,7 +1210,11 @@ export function JuradoEventoPortalClient({
 
                         <button
                           type="submit"
-                          disabled={enviandoPuntaje || !surfistaActivo}
+                          disabled={
+                            enviandoPuntaje ||
+                            !surfistaActivo ||
+                            heatActivo.enConflictoPropiaParticipacion
+                          }
                           className="boton-tactil flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-ocean px-4 py-2.5 text-sm font-bold text-white hover:bg-ocean-deep disabled:opacity-50"
                         >
                           {enviandoPuntaje ? (

@@ -1,3 +1,7 @@
+import { desc, eq } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { db } from "@/db/client";
+import { solicitudesRolJuez } from "@/db/schema";
 import { requireRol } from "@/lib/permissions";
 import {
   buscarCatalogoCampeonatos,
@@ -11,17 +15,45 @@ export const dynamic = "force-dynamic";
 /**
  * Panel privado dedicado exclusivamente al perfil deportivo de Surfista y sus
  * campeonatos participados (en MAYÚSCULAS y compartidos globalmente).
+ * También accesible por cuentas JUEZ que hayan habilitado su perfil de Surfista.
  */
 export default async function SurfistaPanelPage() {
-  const user = await requireRol("SURFISTA", "SUPER_ADMIN");
+  const user = await requireRol("SURFISTA", "JUEZ", "SUPER_ADMIN");
 
-  const [perfil, campeonatosIniciales] = await Promise.all([
+  const [perfil, campeonatosIniciales, ultimaSolicitudJuez] = await Promise.all([
     obtenerPerfilSurfistaPorUsuario(user.id),
     buscarCatalogoCampeonatos("", 25),
+    user.rol === "SURFISTA"
+      ? db.query.solicitudesRolJuez.findFirst({
+          where: eq(solicitudesRolJuez.usuarioId, user.id),
+          orderBy: [desc(solicitudesRolJuez.createdAt)],
+        })
+      : Promise.resolve(null),
   ]);
+
+  if (user.rol === "JUEZ" && !perfil) {
+    redirect("/panel/perfil?activarSurfista=1");
+  }
 
   return (
     <SurfistaPerfilPanelClient
+      rolUsuario={user.rol}
+      solicitudJuezInicial={
+        ultimaSolicitudJuez
+          ? {
+              id: ultimaSolicitudJuez.id,
+              estado: ultimaSolicitudJuez.estado,
+              cargoDeseado: ultimaSolicitudJuez.cargoSolicitado,
+              especialidad: ultimaSolicitudJuez.especialidad,
+              certificacion: ultimaSolicitudJuez.certificacion,
+              experienciaAnos: ultimaSolicitudJuez.experienciaAnos,
+              motivacion: ultimaSolicitudJuez.motivo ?? "",
+              respuestaAdmin: ultimaSolicitudJuez.respuestaAdmin,
+              createdAt: ultimaSolicitudJuez.createdAt,
+              revisadoAt: ultimaSolicitudJuez.revisadoAt,
+            }
+          : null
+      }
       perfilInicial={
         perfil
           ? {

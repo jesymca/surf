@@ -90,6 +90,7 @@ export function RegistroForm({
   const [tipoOrganizacion, setTipoOrganizacion] = React.useState<
     "FEDERACION" | "CLUB" | "ORGANIZADOR_INDEPENDIENTE"
   >("FEDERACION");
+  const [rifFed, setRifFed] = React.useState("");
   const [paisFed, setPaisFed] = React.useState("VE");
 
   // Documento compartido (Juez + Surfista)
@@ -180,6 +181,7 @@ export function RegistroForm({
         fd.set("nombre", nombreResp);
         fd.set("nombreOrganizacion", nombreOrganizacion);
         fd.set("tipoOrganizacion", tipoOrganizacion);
+        fd.set("rif", rifFed.trim().toUpperCase());
         fd.set("pais", paisFed);
         fd.set("email", email);
         fd.set("telefono", telefono);
@@ -495,6 +497,28 @@ export function RegistroForm({
                     Organizador independiente
                   </option>
                 </select>
+              </div>
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="reg-rif"
+                  className="block text-xs font-bold text-ocean"
+                >
+                  RIF de la organización{" "}
+                  <span className="text-coral">*</span>
+                </label>
+                <input
+                  id="reg-rif"
+                  type="text"
+                  required
+                  value={rifFed}
+                  onChange={(e) => setRifFed(e.target.value.toUpperCase())}
+                  placeholder="Ej. J-12345678-9"
+                  className="w-full rounded-lg border border-foam-dark bg-white px-3.5 py-2.5 text-sm font-mono uppercase text-ocean"
+                />
+                {erroresCampo.rif && (
+                  <p className="text-xs text-coral-dark">{erroresCampo.rif}</p>
+                )}
               </div>
 
               <div className="space-y-1">

@@ -3,7 +3,9 @@ import {
   aMayusculas,
   aMayusculasNullable,
   esNumeroDocumentoValido,
+  esRifValido,
   normalizarDocumentoLibre,
+  normalizarRif,
   TIPOS_DOCUMENTO,
 } from "@/lib/surf/documentos";
 
@@ -109,6 +111,13 @@ export const ZodRegistroSchema = z.object({
       message: "Selecciona un tipo de organización válido.",
     }),
   }),
+  rif: z
+    .string({ required_error: "Ingresa el RIF o identificación fiscal." })
+    .trim()
+    .min(6, "Ingresa un RIF válido (ej. J-12345678-9).")
+    .max(30, "El RIF no puede superar 30 caracteres.")
+    .refine(esRifValido, "Ingresa un formato de RIF válido (ej. J-12345678-9).")
+    .transform((v) => normalizarRif(v) ?? v.toUpperCase()),
   pais: z
     .string({ required_error: "Indica el país de la organización." })
     .trim()
@@ -654,6 +663,14 @@ export const ZodClienteAdminSchema = z.object({
   tipo: z.enum(["FEDERACION", "CLUB", "ORGANIZADOR_INDEPENDIENTE"], {
     errorMap: () => ({ message: "Tipo de organización inválido." }),
   }),
+  rif: z
+    .string()
+    .trim()
+    .max(30, "El RIF no puede superar los 30 caracteres.")
+    .optional()
+    .nullable()
+    .refine((v) => !v || esRifValido(v), "Formato de RIF inválido (ej. J-12345678-9).")
+    .transform((v) => (v ? normalizarRif(v) : null)),
   pais: z.string().trim().min(2, "El país es obligatorio.").max(60).default("VE"),
   emailContacto: z
     .string({ required_error: "El correo de contacto es obligatorio." })
@@ -1041,8 +1058,82 @@ export const ZodParticipacionCampeonatoSchema = z.object({
     .transform((v) => aMayusculasNullable(v)),
 });
 
+/**
+ * Esquema para que un Surfista solicite escalar también al rol de Juez Oficial (aprobación exclusiva de SUPER_ADMIN).
+ */
+export const ZodSolicitudJuezSchema = z.object({
+  cargoSolicitado: z
+    .string({ required_error: "Indica el cargo o función a desempeñar como juez." })
+    .trim()
+    .min(2, "El cargo debe tener al menos 2 caracteres.")
+    .max(120)
+    .transform(aMayusculas),
+  especialidad: z
+    .string()
+    .trim()
+    .max(160)
+    .optional()
+    .nullable()
+    .transform((v) => aMayusculasNullable(v)),
+  certificacion: z
+    .string()
+    .trim()
+    .max(160)
+    .optional()
+    .nullable()
+    .transform((v) => aMayusculasNullable(v)),
+  experienciaAnos: z.preprocess(
+    normalizarNumeroNullable,
+    z
+      .number({ invalid_type_error: "Los años de experiencia deben ser un número." })
+      .int("Debe ser un número entero.")
+      .min(0, "No puede ser negativo.")
+      .max(80, "Valor inválido.")
+      .optional()
+      .nullable()
+  ),
+  ciudad: z
+    .string()
+    .trim()
+    .max(80)
+    .optional()
+    .nullable()
+    .transform((v) => aMayusculasNullable(v)),
+  motivo: z
+    .string({ required_error: "Explica tu experiencia o respaldo para actuar como juez." })
+    .trim()
+    .min(10, "Describe brevemente tu experiencia (mínimo 10 caracteres).")
+    .max(800),
+});
+
+/**
+ * Esquema para completar el alta de organización (Federación / Club / Independiente) desde Google OAuth.
+ */
+export const ZodCompletarGoogleOrganizacionSchema = z.object({
+  nombreResponsable: z
+    .string({ required_error: "Ingresa tu nombre completo." })
+    .trim()
+    .min(2, "El nombre debe tener al menos 2 caracteres.")
+    .max(100),
+  nombreOrganizacion: z
+    .string({ required_error: "Ingresa el nombre de tu organización." })
+    .trim()
+    .min(2, "El nombre debe tener al menos 2 caracteres.")
+    .max(120),
+  tipoOrganizacion: z.enum(["FEDERACION", "CLUB", "ORGANIZADOR_INDEPENDIENTE"]),
+  rif: z
+    .string({ required_error: "Ingresa el RIF o identificación fiscal." })
+    .trim()
+    .min(6, "Ingresa un RIF válido (ej. J-12345678-9).")
+    .max(30)
+    .refine(esRifValido, "Ingresa un formato de RIF válido (ej. J-12345678-9).")
+    .transform((v) => normalizarRif(v) ?? v.toUpperCase()),
+  pais: z.string().trim().min(2).max(60).default("VE").transform(aMayusculas),
+  telefono: z.string().trim().max(30).optional().nullable(),
+});
+
 export type LoginInput = z.infer<typeof ZodLoginSchema>;
-export type RegistroInput = z.infer<typeof ZodRegistroSchema>;
+export type RegistroInput = z.input<typeof ZodRegistroSchema>;
 export type CambiarPasswordInput = z.infer<typeof ZodCambiarPasswordSchema>;
 export type DeclaracionPagoInput = z.infer<typeof ZodDeclaracionPagoSchema>;
 export type ConfigGlobalInput = z.infer<typeof ZodConfigGlobalSchema>;
@@ -1051,11 +1142,15 @@ export type EventoInput = z.infer<typeof ZodEventoSchema>;
 export type SurfistaInput = z.input<typeof ZodSurfistaSchema>;
 export type OlaInput = z.infer<typeof ZodOlaSchema>;
 export type UsuarioAdminInput = z.infer<typeof ZodUsuarioAdminSchema>;
-export type ClienteAdminInput = z.infer<typeof ZodClienteAdminSchema>;
+export type ClienteAdminInput = z.input<typeof ZodClienteAdminSchema>;
 export type PerfilJuradoInput = z.infer<typeof ZodPerfilJuradoSchema>;
 export type RegistroJuradoInput = z.infer<typeof ZodRegistroJuradoSchema>;
 export type JuradoAdminInput = z.infer<typeof ZodJuradoAdminSchema>;
 export type PerfilSurfistaInput = z.infer<typeof ZodPerfilSurfistaSchema>;
 export type ParticipacionCampeonatoInput = z.infer<
   typeof ZodParticipacionCampeonatoSchema
+>;
+export type SolicitudJuezInput = z.input<typeof ZodSolicitudJuezSchema>;
+export type CompletarGoogleOrganizacionInput = z.input<
+  typeof ZodCompletarGoogleOrganizacionSchema
 >;

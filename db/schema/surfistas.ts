@@ -177,3 +177,49 @@ export const inscripciones = sqliteTable(
     ),
   })
 );
+
+/**
+ * Solicitudes de ascenso enviadas por un Surfista para obtener también habilitación como Juez Oficial.
+ * Únicamente `SUPER_ADMIN` puede aprobar o rechazar estas peticiones.
+ */
+export const solicitudesRolJuez = sqliteTable("solicitudes_rol_juez", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  usuarioId: text("usuario_id")
+    .notNull()
+    .references(() => usuarios.id, { onDelete: "cascade" }),
+  surfistaId: text("surfista_id")
+    .notNull()
+    .references(() => surfistas.id, { onDelete: "cascade" }),
+  nombreCompleto: text("nombre_completo").notNull(),
+  tipoDocumento: text("tipo_documento", {
+    enum: ["V", "E", "PASAPORTE"],
+  })
+    .notNull()
+    .default("V"),
+  documento: text("documento"),
+  cargoSolicitado: text("cargo_solicitado").notNull().default("JUEZ DE PANEL"),
+  especialidad: text("especialidad"),
+  certificacion: text("certificacion"),
+  experienciaAnos: integer("experiencia_anos"),
+  pais: text("pais").notNull().default("VENEZUELA"),
+  ciudad: text("ciudad"),
+  motivo: text("motivo"),
+  estado: text("estado", {
+    enum: ["PENDIENTE", "APROBADA", "RECHAZADA"],
+  })
+    .notNull()
+    .default("PENDIENTE"),
+  revisadoPorId: text("revisado_por_id").references(() => usuarios.id, {
+    onDelete: "set null",
+  }),
+  respuestaAdmin: text("respuesta_admin"),
+  revisadoAt: text("revisado_at"),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at")
+    .notNull()
+    .default(sql`CURRENT_TIMESTAMP`),
+});

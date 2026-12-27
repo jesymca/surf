@@ -63,10 +63,14 @@ export interface PanelShellProps {
   cliente: ClientePanelDTO | null;
   configuracion: ConfiguracionPanelDTO;
   tasaBcvInicial: TasaBcvDTO | null;
+  tienePerfilSurfista?: boolean;
   children: React.ReactNode;
 }
 
-function obtenerEnlacesPorRol(rol: UsuarioPanelDTO["rol"]): EnlaceDrawer[] {
+function obtenerEnlacesPorRol(
+  rol: UsuarioPanelDTO["rol"],
+  tienePerfilSurfista = false
+): EnlaceDrawer[] {
   switch (rol) {
     case "SUPER_ADMIN":
       return [
@@ -199,6 +203,15 @@ function obtenerEnlacesPorRol(rol: UsuarioPanelDTO["rol"]): EnlaceDrawer[] {
           etiqueta: "Mis eventos y heats",
           icono: <Activity className="size-4" />,
         },
+        ...(tienePerfilSurfista
+          ? [
+              {
+                href: "/panel/surfista",
+                etiqueta: "Mi perfil de Surfista",
+                icono: <Waves className="size-4" />,
+              },
+            ]
+          : []),
         {
           href: "/panel/perfil",
           etiqueta: "Mi ficha profesional",
@@ -263,6 +276,7 @@ export function PanelShell({
   cliente,
   configuracion,
   tasaBcvInicial,
+  tienePerfilSurfista = false,
   children,
 }: PanelShellProps) {
   const pathname = usePathname();
@@ -281,8 +295,8 @@ export function PanelShell({
   );
 
   const enlaces = React.useMemo(
-    () => obtenerEnlacesPorRol(usuario.rol),
-    [usuario.rol]
+    () => obtenerEnlacesPorRol(usuario.rol, tienePerfilSurfista),
+    [usuario.rol, tienePerfilSurfista]
   );
 
   const puedeReportarPago =
