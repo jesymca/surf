@@ -1,6 +1,11 @@
-import { and, desc, eq, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, or } from "drizzle-orm";
 import { db } from "@/db/client";
-import { clientes, eventos } from "@/db/schema";
+import {
+  clientes,
+  eventoJurados,
+  eventos,
+  eventosTransmisiones,
+} from "@/db/schema";
 import { assertTenantMatch, getCurrentUser, type UsuarioSesion } from "@/lib/permissions";
 
 /**
@@ -41,6 +46,28 @@ export async function verificarAccesoEvento(eventoId: string) {
       },
       playa: true,
       fechas: true,
+      transmisiones: {
+        where: eq(eventosTransmisiones.activa, true),
+        orderBy: [asc(eventosTransmisiones.orden), asc(eventosTransmisiones.createdAt)],
+      },
+      juradosEvento: {
+        where: eq(eventoJurados.activo, true),
+        orderBy: [asc(eventoJurados.createdAt)],
+        with: {
+          usuario: {
+            columns: {
+              id: true,
+              nombre: true,
+              avatarUrl: true,
+              activo: true,
+              deletedAt: true,
+            },
+            with: {
+              perfilJurado: true,
+            },
+          },
+        },
+      },
       eventosCategorias: {
         with: {
           categoria: {
@@ -209,6 +236,27 @@ export async function getEventoParaPanel(
       cliente: true,
       playa: true,
       fechas: true,
+      transmisiones: {
+        orderBy: [asc(eventosTransmisiones.orden), asc(eventosTransmisiones.createdAt)],
+      },
+      juradosEvento: {
+        where: eq(eventoJurados.activo, true),
+        orderBy: [asc(eventoJurados.createdAt)],
+        with: {
+          usuario: {
+            columns: {
+              id: true,
+              nombre: true,
+              avatarUrl: true,
+              activo: true,
+              deletedAt: true,
+            },
+            with: {
+              perfilJurado: true,
+            },
+          },
+        },
+      },
       eventosCategorias: {
         with: {
           categoria: {
@@ -249,6 +297,28 @@ export async function listarEventosCliente(clienteId: string) {
     with: {
       playa: true,
       fechas: true,
+      transmisiones: {
+        where: eq(eventosTransmisiones.activa, true),
+        orderBy: [asc(eventosTransmisiones.orden), asc(eventosTransmisiones.createdAt)],
+      },
+      juradosEvento: {
+        where: eq(eventoJurados.activo, true),
+        orderBy: [asc(eventoJurados.createdAt)],
+        with: {
+          usuario: {
+            columns: {
+              id: true,
+              nombre: true,
+              avatarUrl: true,
+              activo: true,
+              deletedAt: true,
+            },
+            with: {
+              perfilJurado: true,
+            },
+          },
+        },
+      },
       eventosCategorias: {
         with: {
           categoria: {

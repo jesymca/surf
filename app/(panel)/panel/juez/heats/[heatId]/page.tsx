@@ -1,7 +1,7 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { db } from "@/db/client";
-import { heatSurfistas, heats, olas } from "@/db/schema";
+import { eventoJurados, heatSurfistas, heats, olas } from "@/db/schema";
 import { assertTenantMatch, requireRol } from "@/lib/permissions";
 import { JuezCapturaClient } from "@/components/panel/JuezCapturaClient";
 
@@ -53,16 +53,29 @@ export default async function JuezHeatCapturaPage({
   }
 
   const evento = heat.eventoCategoria.evento;
-  assertTenantMatch(
-    user.rol === "SUPER_ADMIN" ? null : user.clienteId,
-    evento.clienteId
-  );
+  const asignacionEvento = await db.query.eventoJurados.findFirst({
+    where: and(
+      eq(eventoJurados.eventoId, evento.id),
+      eq(eventoJurados.usuarioId, user.id),
+      eq(eventoJurados.activo, true)
+    ),
+  });
+
+  if (!asignacionEvento) {
+    assertTenantMatch(
+      user.rol === "SUPER_ADMIN" ? null : user.clienteId,
+      evento.clienteId
+    );
+  }
 
   const bloqueadoParaUsuario =
     user.rol === "DEMO" ||
     evento.soloDemo ||
     (heat.estado === "FINALIZADO" && user.rol === "JUEZ") ||
-    (user.rol === "JUEZ" && Boolean(heat.juezId) && heat.juezId !== user.id);
+    (user.rol === "JUEZ" &&
+      !asignacionEvento &&
+      Boolean(heat.juezId) &&
+      heat.juezId !== user.id);
 
   return (
     <JuezCapturaClient

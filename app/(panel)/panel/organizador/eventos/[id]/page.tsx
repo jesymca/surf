@@ -10,6 +10,7 @@ import {
 import { requireRol } from "@/lib/permissions";
 import { esSuscripcionVigente } from "@/lib/utils";
 import { getEventoParaPanel } from "@/lib/queries/eventos";
+import { listarJuradosParaSelector } from "@/lib/queries/jurados";
 import { getPodioActual } from "@/lib/queries/podio";
 import {
   getCronogramaEvento,
@@ -47,6 +48,7 @@ export default async function OrganizadorEventoPage({
     cronogramaData,
     progresionData,
     podioData,
+    juradosDisponibles,
   ] = await Promise.all([
     db
       .select({ id: usuarios.id, nombre: usuarios.nombre })
@@ -88,6 +90,7 @@ export default async function OrganizadorEventoPage({
     getCronogramaEvento(evento.id),
     getProgresionEvento(evento.id),
     getPodioActual(evento.id),
+    listarJuradosParaSelector(),
   ]);
 
   const suscripcionVigente = esSuscripcionVigente(
@@ -98,8 +101,25 @@ export default async function OrganizadorEventoPage({
     user.rol === "SUPER_ADMIN" ||
     (!evento.cliente.esDemo && suscripcionVigente);
 
+  const juecesCombinados = Array.from(
+    new Map([
+      ...juecesLista.map((j) => [j.id, j] as const),
+      ...(evento.juradosEvento ?? []).map((ej) => [
+        ej.usuarioId,
+        {
+          id: ej.usuarioId,
+          nombre:
+            ej.usuario?.perfilJurado?.nombreCompleto ??
+            ej.usuario?.nombre ??
+            "Juez asignado",
+        },
+      ] as const),
+    ]).values()
+  );
+
   return (
     <OrganizadorEventoClient
+      juradosDisponibles={juradosDisponibles}
       evento={{
         id: evento.id,
         nombre: evento.nombre,
@@ -116,7 +136,11 @@ export default async function OrganizadorEventoPage({
           fecha: f.fecha,
           nombre: f.nombre,
         })),
-        jueces: juecesLista,
+        jueces: juecesCombinados,
+        juradosAsignadosEvento: (evento.juradosEvento ?? []).map((j) => ({
+          usuarioId: j.usuarioId,
+          rolEnEvento: j.rolEnEvento,
+        })),
         categorias: evento.eventosCategorias.map((ec) => ({
           eventoCategoriaId: ec.id,
           categoriaId: ec.categoriaId,

@@ -131,71 +131,9 @@ export function formatearFechaSinDesfase(fechaIso: string | null | undefined): s
   return `${dia} ${mesNombre} ${anio}`;
 }
 
-/**
- * Valida y normaliza una URL de transmisión en vivo para incrustación segura en iframe.
- * Retorna `{ embedUrl, externalUrl }` garantizando protocolo `https:` válido.
- */
-export function normalizarUrlTransmision(urlCruda: string | null | undefined): {
-  embedUrl: string | null;
-  externalUrl: string | null;
-} {
-  if (!urlCruda || !urlCruda.trim()) {
-    return { embedUrl: null, externalUrl: null };
-  }
-
-  let parsed: URL;
-  try {
-    parsed = new URL(urlCruda.trim());
-  } catch {
-    return { embedUrl: null, externalUrl: null };
-  }
-
-  if (parsed.protocol !== "https:") {
-    return { embedUrl: null, externalUrl: null };
-  }
-
-  const host = parsed.hostname.toLowerCase();
-
-  if (host === "youtu.be") {
-    const videoId = parsed.pathname.replace(/^\/+/, "").split("/")[0];
-    if (videoId) {
-      return {
-        embedUrl: `https://www.youtube.com/embed/${encodeURIComponent(videoId)}`,
-        externalUrl: parsed.toString(),
-      };
-    }
-  }
-
-  if (host === "www.youtube.com" || host === "youtube.com") {
-    if (parsed.pathname.startsWith("/embed/")) {
-      return { embedUrl: parsed.toString(), externalUrl: parsed.toString() };
-    }
-    const videoId =
-      parsed.searchParams.get("v") ||
-      (parsed.pathname.startsWith("/live/")
-        ? parsed.pathname.replace("/live/", "").split("/")[0]
-        : null);
-    if (videoId) {
-      return {
-        embedUrl: `https://www.youtube.com/embed/${encodeURIComponent(videoId)}`,
-        externalUrl: parsed.toString(),
-      };
-    }
-  }
-
-  if (host === "player.vimeo.com" && parsed.pathname.startsWith("/video/")) {
-    return { embedUrl: parsed.toString(), externalUrl: parsed.toString() };
-  }
-
-  if (host === "vimeo.com") {
-    const videoId = parsed.pathname.replace(/^\/+/, "").split("/")[0];
-    if (videoId && /^\d+$/.test(videoId)) {
-      return {
-        embedUrl: `https://player.vimeo.com/video/${videoId}`,
-        externalUrl: parsed.toString(),
-      };
-    }
-  }
-
-  return { embedUrl: null, externalUrl: parsed.toString() };
-}
+export {
+  normalizarUrlTransmision,
+  detectarPlataformaUrl,
+  type PlataformaTransmision,
+  type TransmisionNormalizada,
+} from "@/lib/surf/transmisiones";

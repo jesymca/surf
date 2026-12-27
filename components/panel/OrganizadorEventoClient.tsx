@@ -16,13 +16,17 @@ import {
   Globe,
   Medal,
   Play,
+  Radio,
   RefreshCw,
   RotateCcw,
+  Save,
+  ShieldCheck,
   Shuffle,
   Users,
 } from "lucide-react";
 import {
   asignarJuezHeatOrganizadorAction,
+  asignarJuradosOrganizadorAction,
   cerrarYAvanzarHeatOrganizadorAction,
   consolidarPodioOrganizadorAction,
   generarCronogramaOrganizadorAction,
@@ -33,6 +37,11 @@ import {
   reabrirHeatOrganizadorAction,
   sortearSeriesOrganizadorAction,
 } from "@/app/(panel)/panel/organizador/eventos/[id]/actions";
+import {
+  SelectorJuradosEvento,
+  type SeleccionJuradoItem,
+} from "@/components/shared/SelectorJuradosEvento";
+import type { JuradoSelectorDTO } from "@/lib/queries/jurados";
 import { BadgeEstado } from "@/components/ui/BadgeEstado";
 import { DialogoModal } from "@/components/ui/DialogoModal";
 import { useConfirmar } from "@/components/ui/ModalConfirmacion";
@@ -63,6 +72,7 @@ export interface OrganizadorEventoDTO {
   puedeOperar: boolean;
   fechas: Array<{ id: string; fecha: string; nombre: string | null }>;
   jueces: Array<{ id: string; nombre: string }>;
+  juradosAsignadosEvento?: SeleccionJuradoItem[];
   categorias: Array<{
     eventoCategoriaId: string;
     categoriaId: string;
@@ -114,8 +124,10 @@ type PestanaOrg = "series" | "cronograma" | "heats" | "progresion" | "publicar";
  */
 export function OrganizadorEventoClient({
   evento,
+  juradosDisponibles = [],
 }: {
   evento: OrganizadorEventoDTO;
+  juradosDisponibles?: JuradoSelectorDTO[];
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -171,10 +183,13 @@ export function OrganizadorEventoClient({
   } | null>(null);
   const [motivoReabrir, setMotivoReabrir] = React.useState("");
 
-  // Publicación
+  // Publicación y panel de jurados
   const [pubPublico, setPubPublico] = React.useState(evento.publico);
   const [pubEstado, setPubEstado] = React.useState(evento.estado);
   const [pubIframe, setPubIframe] = React.useState(evento.iframeLiveUrl ?? "");
+  const [juradosEvento, setJuradosEvento] = React.useState<SeleccionJuradoItem[]>(
+    evento.juradosAsignadosEvento ?? []
+  );
 
   const moverManual = (idx: number, dir: -1 | 1) => {
     const destino = idx + dir;
@@ -298,6 +313,22 @@ export function OrganizadorEventoClient({
             <RefreshCw className="size-3.5" aria-hidden="true" />
             <span>Invalidar PDFs</span>
           </button>
+
+          <Link
+            href={`/${evento.slug}`}
+            className="boton-tactil inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-sun/45 bg-ocean-deep/70 px-3.5 py-2 text-xs font-bold text-sun hover:bg-ocean-deep"
+          >
+            <Radio className="size-3.5" aria-hidden="true" />
+            <span>Monitor /{evento.slug}</span>
+          </Link>
+
+          <Link
+            href={`/jurado/${evento.slug}`}
+            className="boton-tactil inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-foam-dark/35 bg-ocean-light/50 px-3.5 py-2 text-xs font-bold text-white hover:bg-ocean-light"
+          >
+            <ShieldCheck className="size-3.5 text-sun" aria-hidden="true" />
+            <span>Portal Jurados</span>
+          </Link>
 
           {evento.publico ? (
             <Link
@@ -667,6 +698,42 @@ export function OrganizadorEventoClient({
       {/* PESTAÑA 3: HEATS Y JUECES */}
       {pestana === "heats" ? (
         <div className="space-y-4">
+          <div className="rounded-2xl border border-foam-dark bg-white p-5 shadow-xs space-y-4">
+            <SelectorJuradosEvento
+              juradosIniciales={juradosDisponibles}
+              seleccionados={juradosEvento}
+              slugEvento={evento.slug}
+              deshabilitado={!evento.puedeOperar}
+              alCambiar={setJuradosEvento}
+            />
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={!evento.puedeOperar || procesando}
+                onClick={async () => {
+                  setProcesando(true);
+                  try {
+                    const res = await asignarJuradosOrganizadorAction({
+                      eventoId: evento.id,
+                      asignaciones: juradosEvento,
+                    });
+                    if (!res.ok) toast.error(res.error);
+                    else {
+                      toast.exito(res.mensaje ?? "Panel de jurados actualizado.");
+                      router.refresh();
+                    }
+                  } finally {
+                    setProcesando(false);
+                  }
+                }}
+                className="boton-tactil inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-ocean px-4 py-2 text-xs font-bold text-white hover:bg-ocean-deep disabled:opacity-50"
+              >
+                <Save className="size-3.5" aria-hidden="true" />
+                <span>Guardar jurados habilitados en este evento</span>
+              </button>
+            </div>
+          </div>
+
           {evento.heats.length === 0 ? (
             <div className="rounded-2xl border border-foam-dark bg-white p-8 text-center text-sm text-slate-600">
               No hay heats generados todavía. Sortea las series primero en la

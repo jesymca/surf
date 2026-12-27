@@ -28,3 +28,33 @@ export function nombreRondaSurf(ronda: number, totalRondas: number): string {
   if (ronda === totalRondas - 3) return "Octavos de Final";
   return `Ronda ${ronda}`;
 }
+
+/** Rutas reservadas del portal que no pueden usarse como slug público de campeonato. */
+export const SLUGS_EVENTO_RESERVADOS = new Set([
+  "api",
+  "panel",
+  "login",
+  "registro",
+  "jurado",
+  "jurados",
+  "eventos",
+  "evento",
+  "planes",
+  "buscar",
+  "clubes",
+  "surfistas",
+  "cambiar-password",
+  "recuperar-password",
+  "reset-password",
+  "favicon.ico",
+  "robots.txt",
+  "sitemap.xml",
+]);
+
+/**
+ * Normaliza un slug de campeonato asegurando que no colisione con rutas del sistema.
+ */
+export function sanitizarSlugEventoBase(slugLimpio: string): string {
+  const base = slugLimpio.trim().toLowerCase() || "campeonato";
+  return SLUGS_EVENTO_RESERVADOS.has(base) ? `${base}-surf` : base;
+}

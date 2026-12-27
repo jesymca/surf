@@ -15,10 +15,10 @@
 ## 2. Estructura de Carpetas Clave
 ```text
 app/
-├── (public)/          # Portal público sin login: landing, eventos (5 pestañas), surfistas, clubes, buscar, planes
+├── (public)/          # Portal público: landing, /[eventoSlug] (monitor en vivo), /eventos (5 pestañas), /jurado y /jurado/[eventoSlug], surfistas, clubes, buscar, planes
 ├── (auth)/            # Login (Credentials + Google + Demo), registro gratuito, cambio forzado de clave
-├── (panel)/           # Panel privado protegido por rol (SUPER_ADMIN, ADMIN_CLIENTE, ORGANIZADOR, JUEZ, LECTOR, DEMO)
-├── api/               # Auth, tasa BCV, podio SSE, generación PDFs, cron diario, health
+├── (panel)/           # Panel privado protegido por rol (SUPER_ADMIN, ADMIN_CLIENTE, ORGANIZADOR, JUEZ, LECTOR, DEMO) e incluye /panel/super-admin/jurados
+├── api/               # Auth, tasa BCV, podio SSE, vivo JSON, upload R2, jurados + SSE en tiempo real, generación PDFs, cron diario, health
 ├── globals.css        # Tokens cromáticos Ocean/Sand/Sun/Coral, curvas Emil Kowalski, Scroll Craft, Drawer móvil
 ├── not-found.tsx      # Página 404 personalizada
 └── error.tsx          # Página 500 personalizada
@@ -29,17 +29,18 @@ tests/
 playwright.config.ts   # Configuración Chromium y servidor local para E2E
 components/
 ├── ui/                # Primitivos accesibles (CampoContrasena con ojo obligatorio, ModalConfirmacion, ToastProvider)
-├── shared/            # HeaderPublico (con Navigation Drawer móvil), FooterPublico, ScrollReveal, TablaResponsive
-├── public/            # PodioEnVivo (SSE), CronogramaPanel, SeriesAcordeon, ProgresionCuadro, PuntajesAcordeon
-└── panel/             # PanelShell, ModalPagosTemporada (2 tarjetas + BCV), SuperAdminCrud, JuezCaptura
+├── shared/            # HeaderPublico (Navigation Drawer móvil), FooterPublico, GestorFlyerR2, GestorTransmisionesLive, SelectorJuradosEvento, FormularioFichaJurado
+├── public/            # EventoEnVivoMonitorClient, ReproductorTransmisionesVivo (YT/IG/TikTok), PodioEnVivo (SSE), JuradoDirectorioClient, JuradoEventoPortalClient
+└── panel/             # PanelShell, ModalPagosTemporada, SuperAdminCrud, SuperAdminJuradosClient, JuezCaptura, JuezAsignacionesListener
 db/
-├── schema/            # auth.ts, tenants.ts, eventos.ts, surfistas.ts, competicion.ts, index.ts
+├── schema/            # auth.ts (perfilesJurado), tenants.ts, eventos.ts (transmisiones + eventoJurados), surfistas.ts, competicion.ts, relations.ts, index.ts
 ├── client.ts          # Conexión libSQL + Drizzle
 └── seed.ts            # Semilla SUPER_ADMIN, usuario demo, disciplinas, config global y evento demo exclusivo
 lib/
-├── services/          # Clases POO: ServicioBase, ServicioAuditoria, ServicioTasaBcv, ServicioConfiguracion, ServicioSuscripciones
-├── surf/              # Lógica deportiva: sorteo-series.ts, progresion.ts, puntajes.ts, podio.ts, cronograma.ts
-├── queries/           # Consultas aisladas por tenant (y eventos demo exclusivos)
+├── services/          # ServicioBase, ServicioAuditoria, ServicioTasaBcv, ServicioConfiguracion, ServicioSuscripciones, ServicioR2, ServicioPuntuacionVivo, ServicioEventosCompletos
+├── realtime/          # bus.ts (canal SSE 0 ms por evento y altas de jurados en vivo)
+├── surf/              # transmisiones.ts, sorteo-series.ts, progresion.ts, puntajes.ts, podio.ts, cronograma.ts, constantes.ts
+├── queries/           # Consultas aisladas por tenant, jurados públicos/selector/evento y podio SSE en vivo
 ├── pdf/               # Templates @react-pdf/renderer y render.ts con caché + respaldo /tmp
 ├── auth.ts            # Auth.js v5 (Credentials + Google OAuth + protección Demo)
 ├── permissions.ts     # Control de acceso por rol y tenant
@@ -69,6 +70,9 @@ public/
 | `ModalConfirmacion` | `components/ui/ModalConfirmacion.tsx` | Diálogo accesible (`role="dialog"`) que reemplaza `confirm()` nativo |
 | `NavigationDrawer` | `components/shared/NavigationDrawer.tsx` | Drawer móvil off-canvas slide-over con backdrop, focus-trap y tecla Escape |
 | `ModalPagosTemporada` | `components/panel/ModalPagosTemporada.tsx` | Modal con 2 tarjetas (Pago Móvil VE / USDT ERC-20), copiar todo, BCV y reporte |
+| `ServicioR2` | `lib/services/ServicioR2.ts` | Subida y eliminación segura en Cloudflare R2 (SigV4 + magic-bytes) para flyers y fotos de jurados |
+| `ServicioPuntuacionVivo` | `lib/services/ServicioPuntuacionVivo.ts` | Motor central de puntuación de olas e heats desde `/jurado/[evento]` o `/panel/juez` con emisión SSE instantánea |
+| `ReproductorTransmisionesVivo` | `components/public/ReproductorTransmisionesVivo.tsx` | Reproductor único o multipantalla (YouTube, Instagram y TikTok) sin recarga |
 
 ---
 

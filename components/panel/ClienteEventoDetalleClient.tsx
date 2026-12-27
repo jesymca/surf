@@ -10,12 +10,15 @@ import {
   CreditCard,
   ExternalLink,
   Plus,
+  Radio,
   Save,
+  ShieldCheck,
   Trash2,
   Users,
 } from "lucide-react";
 import {
   agregarFechaEventoClienteAction,
+  asignarJuradosEventoClienteAction,
   crearYAsociarCategoriaAction,
   editarEventoClienteAction,
   eliminarFechaEventoClienteAction,
@@ -24,6 +27,16 @@ import {
   inscribirSurfistaClienteAction,
   quitarCategoriaEventoClienteAction,
 } from "@/app/(panel)/panel/cliente/eventos/actions";
+import { GestorFlyerR2 } from "@/components/shared/GestorFlyerR2";
+import {
+  GestorTransmisionesLive,
+  type TransmisionFormularioItem,
+} from "@/components/shared/GestorTransmisionesLive";
+import {
+  SelectorJuradosEvento,
+  type SeleccionJuradoItem,
+} from "@/components/shared/SelectorJuradosEvento";
+import type { JuradoSelectorDTO } from "@/lib/queries/jurados";
 import { useModalPagos } from "./PanelShell";
 import { BadgeEstado } from "@/components/ui/BadgeEstado";
 import { useConfirmar } from "@/components/ui/ModalConfirmacion";
@@ -49,6 +62,10 @@ export interface EventoDetalleClienteDTO {
   escalaMaxima: number;
   duracionHeatMin: number;
   iframeLiveUrl: string | null;
+  flyerUrl: string | null;
+  flyerKey: string | null;
+  transmisiones: TransmisionFormularioItem[];
+  juradosAsignados: SeleccionJuradoItem[];
   fechas: Array<{
     id: string;
     fecha: string;
@@ -86,6 +103,7 @@ export function ClienteEventoDetalleClient({
   categoriasCliente,
   disciplinas,
   surfistasCliente,
+  juradosIniciales = [],
 }: {
   evento: EventoDetalleClienteDTO;
   puedeGestionarEventos: boolean;
@@ -98,6 +116,7 @@ export function ClienteEventoDetalleClient({
   }>;
   disciplinas: Array<{ id: string; codigo: string; nombre: string }>;
   surfistasCliente: Array<{ id: string; nombreCompleto: string }>;
+  juradosIniciales?: JuradoSelectorDTO[];
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -127,9 +146,31 @@ export function ClienteEventoDetalleClient({
   const [duracionHeatMin, setDuracionHeatMin] = React.useState(
     String(evento.duracionHeatMin)
   );
-  const [iframeLiveUrl, setIframeLiveUrl] = React.useState(
+  const [iframeLiveUrl] = React.useState(
     evento.iframeLiveUrl ?? ""
   );
+  const [flyerUrl, setFlyerUrl] = React.useState<string | null>(evento.flyerUrl);
+  const [flyerKey, setFlyerKey] = React.useState<string | null>(evento.flyerKey);
+  const [transmisiones, setTransmisiones] = React.useState<
+    TransmisionFormularioItem[]
+  >(() =>
+    evento.transmisiones.length > 0
+      ? evento.transmisiones
+      : evento.iframeLiveUrl
+        ? [
+            {
+              plataforma: "YOUTUBE",
+              titulo: "Señal principal",
+              url: evento.iframeLiveUrl,
+              activa: true,
+            },
+          ]
+        : []
+  );
+  const [juradosAsignados, setJuradosAsignados] = React.useState<
+    SeleccionJuradoItem[]
+  >(evento.juradosAsignados);
+  const [guardandoJurados, setGuardandoJurados] = React.useState(false);
   const [guardandoEvento, setGuardandoEvento] = React.useState(false);
 
   // Fechas
@@ -162,6 +203,15 @@ export function ClienteEventoDetalleClient({
 
   const manejarGuardarEvento = async (e: React.FormEvent) => {
     e.preventDefault();
+    const transmisionesValidas = transmisiones
+      .filter((t) => t.url.trim())
+      .map((t) => ({
+        id: t.id,
+        plataforma: t.plataforma,
+        titulo: t.titulo.trim() || null,
+        url: t.url.trim(),
+        activa: t.activa,
+      }));
     setGuardandoEvento(true);
     try {
       const res = await editarEventoClienteAction({
@@ -181,7 +231,11 @@ export function ClienteEventoDetalleClient({
           mejoresOlas: Number(mejoresOlas),
           escalaMaxima: Number(escalaMaxima),
           duracionHeatMin: Number(duracionHeatMin),
-          iframeLiveUrl: iframeLiveUrl.trim() || null,
+          flyerUrl: flyerUrl || null,
+          flyerKey: flyerKey || null,
+          iframeLiveUrl:
+            transmisionesValidas[0]?.url || iframeLiveUrl.trim() || null,
+          transmisiones: transmisionesValidas,
         },
       });
       if (!res.ok) toast.error(res.error);
@@ -191,6 +245,24 @@ export function ClienteEventoDetalleClient({
       }
     } finally {
       setGuardandoEvento(false);
+    }
+  };
+
+  const manejarGuardarJurados = async () => {
+    setGuardandoJurados(true);
+    try {
+      const res = await asignarJuradosEventoClienteAction({
+        eventoId: evento.id,
+        asignaciones: juradosAsignados,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.exito(res.mensaje ?? "Panel de jurados guardado.");
+      router.refresh();
+    } finally {
+      setGuardandoJurados(false);
     }
   };
 
@@ -222,6 +294,22 @@ export function ClienteEventoDetalleClient({
           >
             <Activity className="size-4" aria-hidden="true" />
             <span>Ir a Operación Deportiva</span>
+          </Link>
+
+          <Link
+            href={`/${evento.slug}`}
+            className="boton-tactil inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-sun/45 bg-ocean-deep/70 px-3.5 py-2 text-xs font-bold text-sun hover:bg-ocean-deep"
+          >
+            <Radio className="size-4" aria-hidden="true" />
+            <span>Monitor /{evento.slug}</span>
+          </Link>
+
+          <Link
+            href={`/jurado/${evento.slug}`}
+            className="boton-tactil inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-foam-dark/35 bg-ocean-light/60 px-3.5 py-2 text-xs font-bold text-white hover:bg-ocean-light"
+          >
+            <ShieldCheck className="size-4 text-sun" aria-hidden="true" />
+            <span>Portal Jurados</span>
           </Link>
 
           {evento.publico ? (
@@ -414,26 +502,59 @@ export function ClienteEventoDetalleClient({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <GestorFlyerR2
+          flyerUrl={flyerUrl}
+          flyerKey={flyerKey}
+          scopeId={evento.clienteId}
+          deshabilitado={!puedeGestionarEventos}
+          alCambiar={(url, key) => {
+            setFlyerUrl(url);
+            setFlyerKey(key);
+          }}
+        />
+
+        <GestorTransmisionesLive
+          transmisiones={transmisiones}
+          deshabilitado={!puedeGestionarEventos}
+          alCambiar={setTransmisiones}
+        />
+
+        <label className="flex items-center gap-2 rounded-xl border border-foam-dark bg-foam/40 px-3 py-2.5 text-sm font-semibold text-ocean">
           <input
-            type="url"
+            type="checkbox"
             disabled={!puedeGestionarEventos}
-            placeholder="URL Live Embed (YouTube / Vimeo)"
-            value={iframeLiveUrl}
-            onChange={(e) => setIframeLiveUrl(e.target.value)}
-            className="rounded-lg border border-foam-dark px-3 py-2 text-sm text-ocean"
+            checked={publico}
+            onChange={(e) => setPublico(e.target.checked)}
           />
-          <label className="flex items-center gap-2 rounded-xl border border-foam-dark bg-foam/40 px-3 py-2 text-sm font-semibold text-ocean">
-            <input
-              type="checkbox"
-              disabled={!puedeGestionarEventos}
-              checked={publico}
-              onChange={(e) => setPublico(e.target.checked)}
-            />
-            <span>Publicado en el portal público</span>
-          </label>
-        </div>
+          <span>Publicado en el portal público (`/{evento.slug}` y `/eventos`)</span>
+        </label>
       </form>
+
+      {/* Sección de Jurados del Evento en Tiempo Real */}
+      <section className="rounded-2xl border border-foam-dark bg-white p-5 shadow-xs space-y-4">
+        <SelectorJuradosEvento
+          juradosIniciales={juradosIniciales}
+          seleccionados={juradosAsignados}
+          slugEvento={evento.slug}
+          deshabilitado={!puedeGestionarEventos}
+          alCambiar={setJuradosAsignados}
+        />
+        <div className="flex justify-end">
+          <button
+            type="button"
+            disabled={!puedeGestionarEventos || guardandoJurados}
+            onClick={() => void manejarGuardarJurados()}
+            className="boton-tactil inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-ocean px-5 py-2 text-sm font-bold text-white hover:bg-ocean-deep disabled:opacity-55"
+          >
+            <Save className="size-4" aria-hidden="true" />
+            <span>
+              {guardandoJurados
+                ? "Guardando jurados..."
+                : "Guardar jurados del evento"}
+            </span>
+          </button>
+        </div>
+      </section>
 
       {/* Jornadas + Categorías */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

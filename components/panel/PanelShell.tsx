@@ -91,6 +91,11 @@ function obtenerEnlacesPorRol(rol: UsuarioPanelDTO["rol"]): EnlaceDrawer[] {
           icono: <UserCog className="size-4" />,
         },
         {
+          href: "/panel/super-admin/jurados",
+          etiqueta: "Jurados y R2",
+          icono: <Shield className="size-4" />,
+        },
+        {
           href: "/panel/super-admin/eventos",
           etiqueta: "Campeonatos CRUD",
           icono: <Trophy className="size-4" />,

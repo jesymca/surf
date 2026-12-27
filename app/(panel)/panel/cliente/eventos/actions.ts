@@ -11,6 +11,7 @@ import {
   fechasEvento,
   inscripciones,
   playas,
+  surfistas,
 } from "@/db/schema";
 import {
   assertTenantMatch,
@@ -18,7 +19,14 @@ import {
   requirePuedeGestionarEventos,
 } from "@/lib/permissions";
 import { invalidarPdfs } from "@/lib/pdf/render";
-import { generarSlug } from "@/lib/utils";
+import { notificarCambioEventoVivo } from "@/lib/realtime/bus";
+import {
+  generarSlugEventoUnico,
+  sincronizarJuradosEvento,
+  sincronizarTransmisionesEvento,
+  type JuradoAsignacionInput,
+} from "@/lib/services/ServicioEventosCompletos";
+import { ServicioR2 } from "@/lib/services/ServicioR2";
 import {
   ZodEventoSchema,
   formatearErroresZod,
@@ -51,24 +59,43 @@ const ZodFechaEventoSchema = z.object({
   notas: z.string().trim().max(300).optional().nullable(),
 });
 
-function revalidarRutasEventoCliente(eventoId?: string) {
+function revalidarRutasEventoCliente(eventoId?: string, slug?: string) {
   revalidatePath("/eventos");
+  revalidatePath("/jurado");
   revalidatePath("/panel/cliente");
   revalidatePath("/panel/cliente/eventos");
   if (eventoId) {
     revalidatePath(`/panel/cliente/eventos/${eventoId}`);
     revalidatePath(`/panel/organizador/eventos/${eventoId}`);
   }
+  if (slug) {
+    revalidatePath(`/${slug}`);
+    revalidatePath(`/eventos/${slug}`);
+    revalidatePath(`/jurado/${slug}`);
+  }
   revalidatePath("/panel/organizador");
+  revalidatePath("/panel/juez");
 }
 
 /**
- * Crea un nuevo campeonato para el cliente validando licencia ACTIVA y auditoría.
+ * Crea un nuevo campeonato para el cliente validando licencia ACTIVA y auditoría,
+ * incluyendo flyer R2, transmisiones múltiples, categorías, participantes iniciales y jurados.
  */
 export async function crearEventoClienteAction(entrada: {
   clienteId: string;
   datos: EventoInput;
-}): Promise<ResultadoAccion<{ id: string }>> {
+  categoriaIds?: string[];
+  participantesIniciales?: Array<{
+    surfistaId?: string;
+    nombre?: string;
+    apellido?: string;
+    genero?: "VARONES" | "DAMAS" | "MIXTO";
+    categoriaId: string;
+    dorsal?: string | null;
+    seed?: number | null;
+  }>;
+  jurados?: JuradoAsignacionInput[];
+}): Promise<ResultadoAccion<{ id: string; slug: string }>> {
   try {
     const user = await requirePuedeGestionarEventos(entrada.clienteId);
     await requireNotDemo(user);
@@ -82,9 +109,14 @@ export async function crearEventoClienteAction(entrada: {
     }
 
     const d = validacion.data;
-    const baseSlug = generarSlug(d.slug || d.nombre) || "campeonato";
-    const slug = `${baseSlug}-${crypto.randomUUID().slice(0, 5)}`;
+    const slug = await generarSlugEventoUnico(d.slug || d.nombre);
     const ahora = new Date().toISOString();
+    const transmisionesEntrada = d.transmisiones ?? [];
+    const primeraUrl =
+      transmisionesEntrada.find((t) => t.activa)?.url ??
+      transmisionesEntrada[0]?.url ??
+      d.iframeLiveUrl ??
+      null;
 
     const [creado] = await db
       .insert(eventos)
@@ -106,13 +138,105 @@ export async function crearEventoClienteAction(entrada: {
         mejoresOlas: d.mejoresOlas,
         escalaMaxima: d.escalaMaxima,
         duracionHeatMin: d.duracionHeatMin,
-        iframeLiveUrl: d.iframeLiveUrl || null,
+        iframeLiveUrl: primeraUrl,
+        flyerUrl: d.flyerUrl?.trim() || null,
+        flyerKey: d.flyerKey?.trim() || null,
         publicadoAt: d.publico ? ahora : null,
         createdBy: user.id,
         createdAt: ahora,
         updatedAt: ahora,
       })
       .returning();
+
+    if (transmisionesEntrada.length > 0) {
+      await sincronizarTransmisionesEvento({
+        eventoId: creado.id,
+        clienteId: entrada.clienteId,
+        transmisiones: transmisionesEntrada,
+        actor: {
+          id: user.id,
+          name: user.name ?? null,
+          email: user.email ?? null,
+          rol: user.rol,
+        },
+        motivo: "Transmisiones iniciales al crear campeonato",
+      });
+    }
+
+    // Asociar categorías seleccionadas + las requeridas por participantes iniciales
+    const catIdsUnicos = new Set<string>(entrada.categoriaIds ?? []);
+    for (const p of entrada.participantesIniciales ?? []) {
+      if (p.categoriaId) catIdsUnicos.add(p.categoriaId);
+    }
+
+    for (const catId of catIdsUnicos) {
+      const cat = await db.query.categorias.findFirst({
+        where: and(
+          eq(categorias.id, catId),
+          eq(categorias.clienteId, entrada.clienteId)
+        ),
+        columns: { id: true },
+      });
+      if (cat) {
+        await db.insert(eventosCategorias).values({
+          eventoId: creado.id,
+          categoriaId: cat.id,
+          estado: "PENDIENTE",
+        });
+      }
+    }
+
+    // Inscribir participantes iniciales (reutilizando o creando surfistas del cliente)
+    for (const p of entrada.participantesIniciales ?? []) {
+      let surfistaId = p.surfistaId?.trim() || "";
+      if (!surfistaId && p.nombre?.trim() && p.apellido?.trim()) {
+        const [nuevoSurfista] = await db
+          .insert(surfistas)
+          .values({
+            clienteId: entrada.clienteId,
+            nombre: p.nombre.trim(),
+            apellido: p.apellido.trim(),
+            genero: p.genero ?? "MIXTO",
+            nacionalidad: "VE",
+            activo: true,
+            createdAt: ahora,
+            updatedAt: ahora,
+          })
+          .returning();
+        surfistaId = nuevoSurfista.id;
+      }
+
+      if (surfistaId && p.categoriaId) {
+        await db
+          .insert(inscripciones)
+          .values({
+            eventoId: creado.id,
+            categoriaId: p.categoriaId,
+            surfistaId,
+            dorsal: p.dorsal?.trim() || null,
+            seed: p.seed ?? null,
+            estado: "ACTIVO",
+          })
+          .onConflictDoNothing();
+      }
+    }
+
+    // Sincronizar jurados seleccionados para el campeonato
+    if (entrada.jurados && entrada.jurados.length > 0) {
+      await sincronizarJuradosEvento({
+        eventoId: creado.id,
+        clienteId: entrada.clienteId,
+        eventoSlug: creado.slug,
+        asignaciones: entrada.jurados,
+        actor: {
+          id: user.id,
+          name: user.name ?? null,
+          email: user.email ?? null,
+          rol: user.rol,
+        },
+        motivo: "Selección inicial de jurados al crear campeonato",
+      });
+    }
 
     await auditarAccionPanel({
       usuario: user,
@@ -125,11 +249,11 @@ export async function crearEventoClienteAction(entrada: {
       motivo: "Creación de campeonato desde panel de federación",
     });
 
-    revalidarRutasEventoCliente(creado.id);
+    revalidarRutasEventoCliente(creado.id, creado.slug);
     return {
       ok: true,
       mensaje: `Campeonato "${creado.nombre}" creado correctamente.`,
-      datos: { id: creado.id },
+      datos: { id: creado.id, slug: creado.slug },
     };
   } catch (error) {
     return manejarErrorAccion(error, "No se pudo crear el campeonato.");
@@ -164,6 +288,15 @@ export async function editarEventoClienteAction(entrada: {
     const d = validacion.data;
     const ahora = new Date().toISOString();
 
+    const nuevoFlyerUrl =
+      d.flyerUrl !== undefined ? d.flyerUrl?.trim() || null : antes.flyerUrl;
+    const nuevoFlyerKey =
+      d.flyerKey !== undefined ? d.flyerKey?.trim() || null : antes.flyerKey;
+
+    if (antes.flyerKey && antes.flyerKey !== nuevoFlyerKey) {
+      await ServicioR2.eliminarObjetoSeguro(antes.flyerKey);
+    }
+
     const [despues] = await db
       .update(eventos)
       .set({
@@ -182,12 +315,33 @@ export async function editarEventoClienteAction(entrada: {
         escalaMaxima: d.escalaMaxima,
         duracionHeatMin: d.duracionHeatMin,
         iframeLiveUrl: d.iframeLiveUrl || null,
+        flyerUrl: nuevoFlyerUrl,
+        flyerKey: nuevoFlyerKey,
         publicadoAt: d.publico ? antes.publicadoAt ?? ahora : null,
         finalizadoAt: d.estado === "FINALIZADO" ? antes.finalizadoAt ?? ahora : null,
         updatedAt: ahora,
       })
       .where(eq(eventos.id, entrada.eventoId))
       .returning();
+
+    if (d.transmisiones !== undefined) {
+      await sincronizarTransmisionesEvento({
+        eventoId: despues.id,
+        clienteId: despues.clienteId,
+        transmisiones: d.transmisiones,
+        actor: {
+          id: user.id,
+          name: user.name ?? null,
+          email: user.email ?? null,
+          rol: user.rol,
+        },
+      });
+    } else {
+      await notificarCambioEventoVivo(despues.id, "EVENTO_ACTUALIZADO", {
+        estado: despues.estado,
+        publico: despues.publico,
+      });
+    }
 
     await invalidarPdfs(despues.id);
     await auditarAccionPanel({
@@ -201,7 +355,7 @@ export async function editarEventoClienteAction(entrada: {
       motivo: "Actualización de campeonato desde panel de federación",
     });
 
-    revalidarRutasEventoCliente(despues.id);
+    revalidarRutasEventoCliente(despues.id, despues.slug);
     return {
       ok: true,
       mensaje: "Campeonato actualizado correctamente.",
@@ -628,5 +782,109 @@ export async function eliminarInscripcionClienteAction(
     return { ok: true, mensaje: "Inscripción eliminada." };
   } catch (error) {
     return manejarErrorAccion(error, "No se pudo eliminar la inscripción.");
+  }
+}
+
+/**
+ * Crea una categoría nueva en el catálogo del cliente para usarla inmediatamente en el evento.
+ */
+export async function crearCategoriaCatalogoClienteAction(entrada: {
+  clienteId: string;
+  datos: z.infer<typeof ZodCategoriaClienteSchema>;
+}): Promise<
+  ResultadoAccion<{ id: string; codigo: string; nombre: string; disciplinaCodigo: string }>
+> {
+  try {
+    const user = await requirePuedeGestionarEventos(entrada.clienteId);
+    await requireNotDemo(user);
+    const val = ZodCategoriaClienteSchema.safeParse(entrada.datos);
+    if (!val.success) {
+      return { ok: false, error: formatearErroresZod(val.error).mensaje };
+    }
+    const d = val.data;
+    const [cat] = await db
+      .insert(categorias)
+      .values({
+        clienteId: entrada.clienteId,
+        codigo: d.codigo,
+        nombre: d.nombre,
+        genero: d.genero,
+        disciplinaId: d.disciplinaId,
+        edadMin: d.edadMin ?? null,
+        edadMax: d.edadMax ?? null,
+      })
+      .returning();
+
+    const completa = await db.query.categorias.findFirst({
+      where: eq(categorias.id, cat.id),
+      with: { disciplina: true },
+    });
+
+    await auditarAccionPanel({
+      usuario: user,
+      clienteId: entrada.clienteId,
+      accion: "CREAR_CATEGORIA_CATALOGO",
+      entidad: "categorias",
+      entidadId: cat.id,
+      datosAntes: null,
+      datosDespues: cat,
+      motivo: "Creación rápida de categoría desde formulario de evento",
+    });
+
+    revalidarRutasEventoCliente();
+    return {
+      ok: true,
+      mensaje: `Categoría "${cat.nombre}" creada.`,
+      datos: {
+        id: cat.id,
+        codigo: cat.codigo,
+        nombre: cat.nombre,
+        disciplinaCodigo: completa?.disciplina.codigo ?? "TC",
+      },
+    };
+  } catch (error) {
+    return manejarErrorAccion(error, "No se pudo crear la categoría.");
+  }
+}
+
+/**
+ * Sincroniza el panel de jurados habilitados para un evento del cliente.
+ */
+export async function asignarJuradosEventoClienteAction(entrada: {
+  eventoId: string;
+  asignaciones: JuradoAsignacionInput[];
+}): Promise<ResultadoAccion> {
+  try {
+    const ev = await db.query.eventos.findFirst({
+      where: eq(eventos.id, entrada.eventoId),
+    });
+    if (!ev || ev.deletedAt) {
+      return { ok: false, error: "Campeonato no encontrado." };
+    }
+    const user = await requirePuedeGestionarEventos(ev.clienteId);
+    await requireNotDemo(user);
+
+    await sincronizarJuradosEvento({
+      eventoId: ev.id,
+      clienteId: ev.clienteId,
+      eventoSlug: ev.slug,
+      asignaciones: entrada.asignaciones,
+      actor: {
+        id: user.id,
+        name: user.name ?? null,
+        email: user.email ?? null,
+        rol: user.rol,
+      },
+    });
+
+    return {
+      ok: true,
+      mensaje: `Panel de jurados actualizado (${entrada.asignaciones.length} seleccionados).`,
+    };
+  } catch (error) {
+    return manejarErrorAccion(
+      error,
+      "No se pudo actualizar la asignación de jurados."
+    );
   }
 }

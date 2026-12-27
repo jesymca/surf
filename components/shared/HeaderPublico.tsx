@@ -8,6 +8,7 @@ import {
   CreditCard,
   LayoutDashboard,
   Search,
+  ShieldCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BadgeEstado } from "@/components/ui/BadgeEstado";
@@ -28,6 +29,11 @@ const ENLACES_PUBLICOS: EnlaceDrawer[] = [
     href: "/eventos",
     etiqueta: "Eventos",
     icono: <CalendarDays className="size-4" />,
+  },
+  {
+    href: "/jurado",
+    etiqueta: "Jurados",
+    icono: <ShieldCheck className="size-4" />,
   },
   {
     href: "/planes",

@@ -1,11 +1,13 @@
 import bcrypt from "bcryptjs";
+import { cookies } from "next/headers";
 import { and, eq, isNull, or } from "drizzle-orm";
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import { db } from "@/db/client";
-import { clientes, planes, usuarios } from "@/db/schema";
+import { clientes, perfilesJurado, planes, usuarios } from "@/db/schema";
 import { authConfig } from "@/lib/auth.config";
+import { notificarCambioJurados } from "@/lib/realtime/bus";
 import { ServicioAuditoria } from "@/lib/services/ServicioAuditoria";
 import { generarSlug } from "@/lib/utils";
 import { ZodLoginSchema } from "@/lib/validations";
@@ -270,12 +272,75 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
         return true;
       }
 
-      // Alta automática en consulta gratuita para usuarios nuevos vía Google
       const nombreVisible =
         user.name?.trim() ||
         (typeof profile?.name === "string" ? profile.name.trim() : "") ||
         emailGoogle.split("@")[0];
 
+      // Si el usuario inicia con Google desde la sección de Jurados (/jurado),
+      // se registra directamente con rol JUEZ y su ficha profesional inicial.
+      let tipoRegistro: string | undefined;
+      try {
+        const cookieStore = await cookies();
+        tipoRegistro = cookieStore.get("ps_registro_tipo")?.value;
+      } catch {
+        tipoRegistro = undefined;
+      }
+
+      if (tipoRegistro === "JUEZ") {
+        const [nuevoJuez] = await db
+          .insert(usuarios)
+          .values({
+            email: emailGoogle,
+            passwordHash: "OAUTH_GOOGLE_SIN_CLAVE",
+            nombre: nombreVisible,
+            rol: "JUEZ",
+            clienteId: null,
+            avatarUrl: user.image ?? null,
+            authProvider: "google",
+            activo: true,
+            passwordDebeCambiar: false,
+            tokenVersion: 1,
+            ultimoLoginAt: ahora,
+          })
+          .returning();
+
+        const [fichaJuez] = await db
+          .insert(perfilesJurado)
+          .values({
+            usuarioId: nuevoJuez.id,
+            nombreCompleto: nombreVisible,
+            cargo: "Juez de Competición",
+            pais: "VE",
+            fotoUrl: user.image ?? null,
+            publico: true,
+            disponible: true,
+            createdAt: ahora,
+            updatedAt: ahora,
+          })
+          .returning();
+
+        await auditarAuthSeguro({
+          usuarioId: nuevoJuez.id,
+          usuarioNombre: nuevoJuez.nombre,
+          usuarioEmail: nuevoJuez.email,
+          usuarioRol: nuevoJuez.rol,
+          clienteId: null,
+          accion: "REGISTRO_JUEZ_GOOGLE",
+          entidad: "perfiles_jurado",
+          entidadId: fichaJuez.id,
+          datosDespues: { usuario: nuevoJuez, perfilJurado: fichaJuez },
+          detalles: { proveedor: "google" },
+        });
+
+        notificarCambioJurados("NUEVO_JUEZ_REGISTRADO", {
+          usuarioId: nuevoJuez.id,
+        });
+
+        return true;
+      }
+
+      // Alta automática en consulta gratuita para organizaciones vía Google
       const baseSlug = generarSlug(nombreVisible) || "federacion";
       const slugUnico = `${baseSlug}-${crypto.randomUUID().slice(0, 6)}`;
 

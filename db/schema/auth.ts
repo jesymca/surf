@@ -57,3 +57,36 @@ export const tokens = sqliteTable("tokens", {
     .notNull()
     .default(sql`CURRENT_TIMESTAMP`),
 });
+
+/**
+ * Ficha profesional editable de cada juez registrado (con foto en R2 y directorio público).
+ */
+export const perfilesJurado = sqliteTable("perfiles_jurado", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  usuarioId: text("usuario_id")
+    .notNull()
+    .unique()
+    .references(() => usuarios.id, { onDelete: "cascade" }),
+  nombreCompleto: text("nombre_completo").notNull(),
+  cargo: text("cargo").notNull(),
+  especialidad: text("especialidad"),
+  certificacion: text("certificacion"),
+  experienciaAnos: integer("experiencia_anos"),
+  pais: text("pais").notNull().default("VE"),
+  ciudad: text("ciudad"),
+  biografia: text("biografia"),
+  telefono: text("telefono"),
+  fotoUrl: text("foto_url"),
+  fotoKey: text("foto_key"),
+  publico: integer("publico", { mode: "boolean" }).notNull().default(true),
+  disponible: integer("disponible", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at")
+    .notNull()
+    .default(sql`CURRENT_TIMESTAMP`),
+  deletedAt: text("deleted_at"),
+});

@@ -1,5 +1,6 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { and, eq, isNull, or } from "drizzle-orm";
 import { AuthError } from "next-auth";
 import { db } from "@/db/client";
@@ -92,7 +93,28 @@ export async function iniciarSesionAction(
 export async function continuarConGoogleAction(
   formData: FormData
 ): Promise<void> {
+  const cookieStore = await cookies();
+  cookieStore.delete("ps_registro_tipo");
   const rawCallbackUrl = String(formData.get("callbackUrl") ?? "/panel");
   const destino = sanitizarCallbackUrl(rawCallbackUrl, "/panel");
+  await signIn("google", { redirectTo: destino });
+}
+
+/**
+ * Inicia el flujo OAuth con Google marcando el alta automática como JUEZ
+ * para permitir el registro directo en `/jurado` y `/jurado/[evento]`.
+ */
+export async function continuarConGoogleComoJuezAction(
+  formData: FormData
+): Promise<void> {
+  const cookieStore = await cookies();
+  cookieStore.set("ps_registro_tipo", "JUEZ", {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 600,
+  });
+  const rawCallbackUrl = String(formData.get("callbackUrl") ?? "/jurado");
+  const destino = sanitizarCallbackUrl(rawCallbackUrl, "/jurado");
   await signIn("google", { redirectTo: destino });
 }

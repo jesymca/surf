@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm";
-import { usuarios, tokens } from "./auth";
+import { usuarios, tokens, perfilesJurado } from "./auth";
 import { clientes, planes, declaracionesPago } from "./tenants";
 import {
   playas,
@@ -8,6 +8,8 @@ import {
   categorias,
   eventosCategorias,
   fechasEvento,
+  eventosTransmisiones,
+  eventoJurados,
 } from "./eventos";
 import { clubes, surfistas, inscripciones } from "./surfistas";
 import {
@@ -26,6 +28,18 @@ export const usuariosRelations = relations(usuarios, ({ one, many }) => ({
     references: [clientes.id],
   }),
   tokens: many(tokens),
+  perfilJurado: one(perfilesJurado, {
+    fields: [usuarios.id],
+    references: [perfilesJurado.usuarioId],
+  }),
+  eventosComoJurado: many(eventoJurados),
+}));
+
+export const perfilesJuradoRelations = relations(perfilesJurado, ({ one }) => ({
+  usuario: one(usuarios, {
+    fields: [perfilesJurado.usuarioId],
+    references: [usuarios.id],
+  }),
 }));
 
 export const clientesRelations = relations(clientes, ({ one, many }) => ({
@@ -57,8 +71,31 @@ export const eventosRelations = relations(eventos, ({ one, many }) => ({
     references: [playas.id],
   }),
   fechas: many(fechasEvento),
+  transmisiones: many(eventosTransmisiones),
+  juradosEvento: many(eventoJurados),
   eventosCategorias: many(eventosCategorias),
   inscripciones: many(inscripciones),
+}));
+
+export const eventosTransmisionesRelations = relations(
+  eventosTransmisiones,
+  ({ one }) => ({
+    evento: one(eventos, {
+      fields: [eventosTransmisiones.eventoId],
+      references: [eventos.id],
+    }),
+  })
+);
+
+export const eventoJuradosRelations = relations(eventoJurados, ({ one }) => ({
+  evento: one(eventos, {
+    fields: [eventoJurados.eventoId],
+    references: [eventos.id],
+  }),
+  usuario: one(usuarios, {
+    fields: [eventoJurados.usuarioId],
+    references: [usuarios.id],
+  }),
 }));
 
 export const categoriasRelations = relations(categorias, ({ one, many }) => ({

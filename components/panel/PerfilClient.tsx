@@ -2,11 +2,15 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound, Save, ShieldAlert, User } from "lucide-react";
+import { KeyRound, Save, ShieldAlert, ShieldCheck, User } from "lucide-react";
 import {
   actualizarPerfilPropioAction,
   cambiarContrasenaPropiaAction,
 } from "@/app/(panel)/panel/perfil/actions";
+import {
+  FormularioFichaJurado,
+  type FichaJuradoEditableDTO,
+} from "@/components/shared/FormularioFichaJurado";
 import { BadgeEstado } from "@/components/ui/BadgeEstado";
 import { CampoContrasena } from "@/components/ui/CampoContrasena";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -24,6 +28,7 @@ export interface PerfilUsuarioDTO {
   esDemo: boolean;
   ultimoLoginAt: string | null;
   clienteNombre: string | null;
+  fichaJurado: FichaJuradoEditableDTO | null;
 }
 
 /**
@@ -328,6 +333,31 @@ export function PerfilClient({ perfil }: { perfil: PerfilUsuarioDTO }) {
           )}
         </section>
       </div>
+
+      {!soloLectura && (perfil.rol === "JUEZ" || perfil.fichaJurado !== null) ? (
+        <section className="rounded-2xl border border-foam-dark bg-white p-5 shadow-xs">
+          <div className="mb-4 flex items-center gap-2.5">
+            <div className="flex size-9 items-center justify-center rounded-xl bg-ocean text-sun">
+              <ShieldCheck className="size-4" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="font-display text-lg font-bold text-ocean">
+                Ficha Profesional de Jurado
+              </h2>
+              <p className="text-xs text-slate-600">
+                Personaliza tu cargo, certificación, biografía y fotografía oficial
+                visible en el directorio público.
+              </p>
+            </div>
+          </div>
+
+          <FormularioFichaJurado
+            fichaInicial={perfil.fichaJurado}
+            nombreUsuarioFallback={perfil.nombre}
+            alGuardarExito={() => router.refresh()}
+          />
+        </section>
+      ) : null}
     </div>
   );
 }

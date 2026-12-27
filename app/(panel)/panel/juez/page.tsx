@@ -1,16 +1,17 @@
 import Link from "next/link";
-import { asc, desc, eq } from "drizzle-orm";
-import { Activity, CalendarClock, ChevronRight, Radio } from "lucide-react";
+import { and, asc, desc, eq } from "drizzle-orm";
+import { Activity, CalendarClock, ChevronRight, ExternalLink, Radio, ShieldCheck } from "lucide-react";
 import { db } from "@/db/client";
-import { heats } from "@/db/schema";
+import { eventoJurados, heats } from "@/db/schema";
 import { requireRol } from "@/lib/permissions";
 import { BadgeEstado } from "@/components/ui/BadgeEstado";
+import { JuezAsignacionesListener } from "@/components/panel/JuezAsignacionesListener";
 import { formatearFechaCorta } from "@/components/panel/tipos";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Listado de heats asignados al juez actual (o del campeonato para organizadores/admins).
+ * Listado de campeonatos y heats asignados al juez actual en tiempo real.
  */
 export default async function JuezDashboardPage() {
   const user = await requireRol(
@@ -20,32 +21,51 @@ export default async function JuezDashboardPage() {
     "SUPER_ADMIN"
   );
 
-  const listaHeats = await db.query.heats.findMany({
-    where:
-      user.rol === "JUEZ"
-        ? eq(heats.juezId, user.id)
-        : undefined,
-    with: {
-      fechaEvento: true,
-      juez: { columns: { id: true, nombre: true } },
-      eventoCategoria: {
-        with: {
-          categoria: { with: { disciplina: true } },
-          evento: {
-            with: { playa: true, cliente: true },
-          },
+  const [asignacionesEventos, listaHeats] = await Promise.all([
+    db.query.eventoJurados.findMany({
+      where: and(
+        eq(eventoJurados.usuarioId, user.id),
+        eq(eventoJurados.activo, true)
+      ),
+      with: {
+        evento: {
+          with: { playa: true },
         },
       },
-      surfistas: true,
-    },
-    orderBy: [desc(heats.updatedAt), asc(heats.ronda), asc(heats.numero)],
-  });
+    }),
+    db.query.heats.findMany({
+      with: {
+        fechaEvento: true,
+        juez: { columns: { id: true, nombre: true } },
+        eventoCategoria: {
+          with: {
+            categoria: { with: { disciplina: true } },
+            evento: {
+              with: { playa: true, cliente: true },
+            },
+          },
+        },
+        surfistas: true,
+      },
+      orderBy: [desc(heats.updatedAt), asc(heats.ronda), asc(heats.numero)],
+    }),
+  ]);
+
+  const eventosAsignadosIds = new Set(
+    asignacionesEventos
+      .filter((a) => a.evento && !a.evento.deletedAt && !a.evento.soloDemo)
+      .map((a) => a.eventoId)
+  );
 
   const heatsFiltrados = listaHeats.filter((h) => {
     const ev = h.eventoCategoria.evento;
     if (ev.deletedAt || ev.soloDemo) return false;
     if (user.rol === "SUPER_ADMIN") return true;
-    return ev.clienteId === user.clienteId;
+    if (eventosAsignadosIds.has(ev.id)) return true;
+    if (user.clienteId && ev.clienteId === user.clienteId) {
+      return user.rol !== "JUEZ" || !h.juezId || h.juezId === user.id;
+    }
+    return false;
   });
 
   const enCurso = heatsFiltrados.filter((h) => h.estado === "EN_CURSO");
@@ -55,17 +75,85 @@ export default async function JuezDashboardPage() {
   return (
     <div className="space-y-6">
       <div className="rounded-2xl border border-ocean-light bg-ocean p-5 text-white shadow-sm sm:p-6">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-sun px-3 py-0.5 text-xs font-bold text-ocean-deep">
-          Modo Playa · Móvil Optimizado
-        </span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-sun px-3 py-0.5 text-xs font-bold text-ocean-deep">
+            Modo Playa · Móvil Optimizado
+          </span>
+          <JuezAsignacionesListener />
+        </div>
         <h1 className="mt-2 font-display text-2xl font-bold sm:text-3xl">
           Mesa de Juez — Captura de Olas
         </h1>
         <p className="mt-1 text-sm text-foam-dark">
-          Selecciona un heat para registrar puntajes (0.00–10.00), prioridad,
-          interferencias y cerrar la manga con un toque.
+          Selecciona un campeonato o heat para registrar puntajes, prioridad e
+          interferencias en tiempo real.
         </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Link
+            href="/panel/perfil"
+            className="boton-tactil inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white/15 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-white/25"
+          >
+            <ShieldCheck className="size-4 text-sun" aria-hidden="true" />
+            <span>Editar mi ficha y foto R2</span>
+          </Link>
+          <Link
+            href="/jurado"
+            className="boton-tactil inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-foam hover:bg-white/20"
+          >
+            <ExternalLink className="size-3.5" aria-hidden="true" />
+            <span>Directorio público de jurados</span>
+          </Link>
+        </div>
       </div>
+
+      {asignacionesEventos.filter((a) => a.evento && !a.evento.deletedAt && !a.evento.soloDemo).length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="font-display text-lg font-bold text-ocean">
+            Campeonatos donde estás incluido como jurado
+          </h2>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {asignacionesEventos
+              .filter((a) => a.evento && !a.evento.deletedAt && !a.evento.soloDemo)
+              .map((a) => (
+                <div
+                  key={a.id}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-foam-dark bg-white p-4 shadow-xs"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <BadgeEstado estado={a.evento.estado} tamano="sm" />
+                      <span className="rounded bg-sand-light px-2 py-0.5 text-[11px] font-bold text-ocean">
+                        {a.rolEnEvento}
+                      </span>
+                    </div>
+                    <p className="truncate font-display text-base font-bold text-ocean">
+                      {a.evento.nombre}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {a.evento.playa?.nombre ?? "Playa por definir"} ·{" "}
+                      {formatearFechaCorta(a.evento.fechaInicio)}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-col gap-1.5">
+                    <Link
+                      href={`/jurado/${a.evento.slug}`}
+                      className="boton-tactil inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl bg-ocean px-3 py-1.5 text-xs font-bold text-white hover:bg-ocean-deep"
+                    >
+                      <span>Portal Juez</span>
+                      <ChevronRight className="size-3.5" aria-hidden="true" />
+                    </Link>
+                    <Link
+                      href={`/${a.evento.slug}`}
+                      className="boton-tactil inline-flex min-h-[32px] items-center justify-center gap-1 rounded-xl border border-foam-dark px-3 py-1 text-[11px] font-semibold text-ocean hover:bg-foam"
+                    >
+                      <span>Vista en vivo</span>
+                    </Link>
+                  </div>
+                </div>
+              ))}
+          </div>
+        </section>
+      ) : null}
 
       {heatsFiltrados.length === 0 ? (
         <div className="rounded-2xl border border-foam-dark bg-white p-8 text-center">
@@ -73,8 +161,8 @@ export default async function JuezDashboardPage() {
             No tienes heats asignados por el momento
           </p>
           <p className="mt-1 text-sm text-slate-600">
-            El organizador del campeonato debe asignarte como juez en las mangas
-            correspondientes.
+            Cuando el creador de un campeonato te seleccione como jurado, esta
+            pantalla se actualizará automáticamente en tiempo real.
           </p>
         </div>
       ) : (

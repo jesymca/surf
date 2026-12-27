@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db/client";
 import {
+  eventos,
   eventosCategorias,
   heatSurfistas,
   heats,
@@ -11,6 +12,7 @@ import {
 import { calcularPodioDesdeFinal } from "@/lib/surf/podio";
 import { calcularResultadosHeat } from "@/lib/surf/puntajes";
 import { verificarAccesoEvento } from "./eventos";
+import { listarJuradosEvento, type JuradoAsignadoEventoDTO } from "./jurados";
 
 /** Lugar consolidado en el podio sin datos personales privados. */
 export interface LugarPodioPublico {
@@ -76,6 +78,8 @@ export interface HeatEnVivoDetalle {
   inicioRealAt: string | null;
   estado: string;
   iframeLiveUrl: string | null;
+  escalaMaxima?: number;
+  mejoresOlas?: number;
   categoriaNombre: string;
   categoriaCodigo: string;
   disciplinaCodigo: string;
@@ -83,6 +87,42 @@ export interface HeatEnVivoDetalle {
   fecha: string | null;
   fechaNombre: string | null;
   surfistas: SurfistaHeatEnVivo[];
+}
+
+export interface TransmisionEventoVivo {
+  id: string;
+  plataforma: "YOUTUBE" | "INSTAGRAM" | "TIKTOK" | "OTRA";
+  titulo: string | null;
+  url: string;
+  orden: number;
+  activa: boolean;
+}
+
+export interface EstadoEventoVivoDTO {
+  evento: {
+    id: string;
+    slug: string;
+    nombre: string;
+    descripcion: string | null;
+    estado: string;
+    fechaInicio: string;
+    fechaFin: string;
+    playaNombre: string | null;
+    playaRegion: string | null;
+    flyerUrl: string | null;
+    escalaMaxima: number;
+    mejoresOlas: number;
+    avanzanPorHeat: number;
+    duracionHeatMin: number;
+    liveVersion: number;
+    iframeLiveUrl: string | null;
+    soloDemo: boolean;
+  };
+  transmisiones: TransmisionEventoVivo[];
+  jurados: JuradoAsignadoEventoDTO[];
+  podio: PodioCategoriaPublico[];
+  heatEnVivo: HeatEnVivoDetalle | null;
+  heatsTablero: HeatEnVivoDetalle[];
 }
 
 /**
@@ -346,7 +386,10 @@ export async function getHeatEnVivo(
     duracionMin: heatActivo.duracionMin,
     inicioRealAt: heatActivo.inicioRealAt,
     estado: heatActivo.estado,
-    iframeLiveUrl: evento.iframeLiveUrl,
+    iframeLiveUrl:
+      evento.iframeLiveUrl || evento.transmisiones?.[0]?.url || null,
+    escalaMaxima: evento.escalaMaxima,
+    mejoresOlas: evento.mejoresOlas,
     categoriaNombre: heatActivo.eventoCategoria.categoria.nombre,
     categoriaCodigo: heatActivo.eventoCategoria.categoria.codigo,
     disciplinaCodigo: heatActivo.eventoCategoria.categoria.disciplina.codigo,
@@ -375,5 +418,173 @@ export async function getHeatEnVivo(
         contabiliza: o.contabiliza,
       })),
     })),
+  };
+}
+
+/**
+ * Consulta ultraliviana para detectar cambios de versión en tiempo real (multi-instancia SSE).
+ */
+export async function obtenerHuellaVivoEvento(
+  eventoId: string
+): Promise<string> {
+  const [fila] = await db
+    .select({
+      liveVersion: eventos.liveVersion,
+      updatedAt: eventos.updatedAt,
+      estado: eventos.estado,
+    })
+    .from(eventos)
+    .where(eq(eventos.id, eventoId))
+    .limit(1);
+  if (!fila) return "0";
+  return `${fila.liveVersion}:${fila.estado}:${fila.updatedAt}`;
+}
+
+/**
+ * Obtiene la instantánea completa en tiempo real de un campeonato (`/[evento]` y `/api/eventos/[id]/vivo`):
+ * flyer, múltiples transmisiones, jurados oficiales, podio, heat en vivo y tablero de heats.
+ */
+export async function getEstadoEventoVivo(
+  eventoIdOrSlug: string
+): Promise<EstadoEventoVivoDTO | null> {
+  const evento = await verificarAccesoEvento(eventoIdOrSlug);
+  if (!evento) {
+    return null;
+  }
+
+  const categoriaIds = evento.eventosCategorias.map((ec) => ec.id);
+  const [podioActual, juradosLista, heatsLista] = await Promise.all([
+    getPodioActual(evento.id),
+    listarJuradosEvento(evento.id),
+    categoriaIds.length > 0
+      ? db.query.heats.findMany({
+          where: inArray(heats.eventoCategoriaId, categoriaIds),
+          orderBy: [asc(heats.ronda), asc(heats.numero)],
+          with: {
+            eventoCategoria: {
+              with: {
+                categoria: { with: { disciplina: true } },
+              },
+            },
+            fechaEvento: true,
+            surfistas: {
+              orderBy: [
+                asc(heatSurfistas.lugarFinal),
+                asc(heatSurfistas.posicionSalida),
+              ],
+              with: {
+                olas: { orderBy: [asc(olas.numero)] },
+                inscripcion: {
+                  with: {
+                    surfista: {
+                      columns: { id: true, nombre: true, apellido: true },
+                      with: {
+                        club: { columns: { nombre: true, abreviatura: true } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const transmisionesMapeadas: TransmisionEventoVivo[] = (
+    evento.transmisiones ?? []
+  ).map((t) => ({
+    id: t.id,
+    plataforma: t.plataforma,
+    titulo: t.titulo,
+    url: t.url,
+    orden: t.orden,
+    activa: t.activa,
+  }));
+
+  if (transmisionesMapeadas.length === 0 && evento.iframeLiveUrl) {
+    transmisionesMapeadas.push({
+      id: `legacy-${evento.id}`,
+      plataforma: "OTRA",
+      titulo: "Transmisión oficial",
+      url: evento.iframeLiveUrl,
+      orden: 1,
+      activa: true,
+    });
+  }
+
+  const heatsTablero: HeatEnVivoDetalle[] = heatsLista.map((h) => ({
+    heatId: h.id,
+    eventoId: evento.id,
+    eventoNombre: evento.nombre,
+    nombre: h.nombre,
+    ronda: h.ronda,
+    numero: h.numero,
+    horaInicio: h.horaInicio,
+    horaFin: h.horaFin,
+    duracionMin: h.duracionMin ?? evento.duracionHeatMin,
+    inicioRealAt: h.inicioRealAt,
+    estado: h.estado,
+    iframeLiveUrl: transmisionesMapeadas[0]?.url ?? evento.iframeLiveUrl,
+    escalaMaxima: evento.escalaMaxima,
+    mejoresOlas: evento.mejoresOlas,
+    categoriaNombre: h.eventoCategoria.categoria.nombre,
+    categoriaCodigo: h.eventoCategoria.categoria.codigo,
+    disciplinaCodigo: h.eventoCategoria.categoria.disciplina.codigo,
+    disciplinaNombre: h.eventoCategoria.categoria.disciplina.nombre,
+    fecha: h.fechaEvento?.fecha ?? null,
+    fechaNombre: h.fechaEvento?.nombre ?? null,
+    surfistas: h.surfistas.map((hs) => ({
+      heatSurfistaId: hs.id,
+      inscripcionId: hs.inscripcionId,
+      surfistaId: hs.inscripcion.surfista.id,
+      nombreCompleto: `${hs.inscripcion.surfista.nombre} ${hs.inscripcion.surfista.apellido}`,
+      dorsal: hs.inscripcion.dorsal,
+      clubNombre: hs.inscripcion.surfista.club?.nombre ?? null,
+      clubAbreviatura: hs.inscripcion.surfista.club?.abreviatura ?? null,
+      color: hs.color,
+      posicionSalida: hs.posicionSalida,
+      lugarFinal: hs.lugarFinal,
+      totalPuntaje: hs.totalPuntaje,
+      avanzo: hs.avanzo,
+      olas: hs.olas.map((o) => ({
+        id: o.id,
+        numero: o.numero,
+        puntaje: o.puntaje,
+        prioridad: Boolean(o.prioridad),
+        interferencia: Boolean(o.interferencia),
+        contabiliza: o.contabiliza,
+      })),
+    })),
+  }));
+
+  const heatEnVivo =
+    heatsTablero.find((h) => h.estado === "EN_CURSO") ?? null;
+
+  return {
+    evento: {
+      id: evento.id,
+      slug: evento.slug,
+      nombre: evento.nombre,
+      descripcion: evento.descripcion,
+      estado: evento.estado,
+      fechaInicio: evento.fechaInicio,
+      fechaFin: evento.fechaFin,
+      playaNombre: evento.playa?.nombre ?? null,
+      playaRegion: evento.playa?.region ?? null,
+      flyerUrl: evento.flyerUrl ?? null,
+      escalaMaxima: evento.escalaMaxima,
+      mejoresOlas: evento.mejoresOlas,
+      avanzanPorHeat: evento.avanzanPorHeat,
+      duracionHeatMin: evento.duracionHeatMin,
+      liveVersion: evento.liveVersion,
+      iframeLiveUrl: evento.iframeLiveUrl,
+      soloDemo: evento.soloDemo,
+    },
+    transmisiones: transmisionesMapeadas,
+    jurados: juradosLista,
+    podio: podioActual,
+    heatEnVivo,
+    heatsTablero,
   };
 }

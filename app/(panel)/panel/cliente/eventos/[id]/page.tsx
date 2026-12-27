@@ -11,6 +11,7 @@ import {
 import { requireRol } from "@/lib/permissions";
 import { esSuscripcionVigente } from "@/lib/utils";
 import { getEventoParaPanel } from "@/lib/queries/eventos";
+import { listarJuradosParaSelector } from "@/lib/queries/jurados";
 import { ClienteEventoDetalleClient } from "@/components/panel/ClienteEventoDetalleClient";
 
 export const dynamic = "force-dynamic";
@@ -32,44 +33,51 @@ export default async function ClienteEventoDetallePage({
     notFound();
   }
 
-  const [playasLista, categoriasLista, disciplinasLista, surfistasLista, inscsLista] =
-    await Promise.all([
-      db
-        .select({ id: playas.id, nombre: playas.nombre })
-        .from(playas)
-        .where(
-          and(eq(playas.clienteId, evento.clienteId), isNull(playas.deletedAt))
+  const [
+    playasLista,
+    categoriasLista,
+    disciplinasLista,
+    surfistasLista,
+    inscsLista,
+    juradosIniciales,
+  ] = await Promise.all([
+    db
+      .select({ id: playas.id, nombre: playas.nombre })
+      .from(playas)
+      .where(
+        and(eq(playas.clienteId, evento.clienteId), isNull(playas.deletedAt))
+      )
+      .orderBy(asc(playas.nombre)),
+    db.query.categorias.findMany({
+      where: eq(categorias.clienteId, evento.clienteId),
+      with: { disciplina: true },
+      orderBy: [asc(categorias.nombre)],
+    }),
+    db.select().from(disciplinas).orderBy(asc(disciplinas.codigo)),
+    db
+      .select({
+        id: surfistas.id,
+        nombre: surfistas.nombre,
+        apellido: surfistas.apellido,
+      })
+      .from(surfistas)
+      .where(
+        and(
+          eq(surfistas.clienteId, evento.clienteId),
+          isNull(surfistas.deletedAt)
         )
-        .orderBy(asc(playas.nombre)),
-      db.query.categorias.findMany({
-        where: eq(categorias.clienteId, evento.clienteId),
-        with: { disciplina: true },
-        orderBy: [asc(categorias.nombre)],
-      }),
-      db.select().from(disciplinas).orderBy(asc(disciplinas.codigo)),
-      db
-        .select({
-          id: surfistas.id,
-          nombre: surfistas.nombre,
-          apellido: surfistas.apellido,
-        })
-        .from(surfistas)
-        .where(
-          and(
-            eq(surfistas.clienteId, evento.clienteId),
-            isNull(surfistas.deletedAt)
-          )
-        )
-        .orderBy(asc(surfistas.apellido), asc(surfistas.nombre)),
-      db.query.inscripciones.findMany({
-        where: eq(inscripciones.eventoId, evento.id),
-        with: {
-          surfista: true,
-          categoria: true,
-        },
-        orderBy: [asc(inscripciones.seed), asc(inscripciones.createdAt)],
-      }),
-    ]);
+      )
+      .orderBy(asc(surfistas.apellido), asc(surfistas.nombre)),
+    db.query.inscripciones.findMany({
+      where: eq(inscripciones.eventoId, evento.id),
+      with: {
+        surfista: true,
+        categoria: true,
+      },
+      orderBy: [asc(inscripciones.seed), asc(inscripciones.createdAt)],
+    }),
+    listarJuradosParaSelector(),
+  ]);
 
   const suscripcionVigente = esSuscripcionVigente(
     evento.cliente.estadoSuscripcion,
@@ -94,6 +102,7 @@ export default async function ClienteEventoDetallePage({
         id: s.id,
         nombreCompleto: `${s.apellido}, ${s.nombre}`,
       }))}
+      juradosIniciales={juradosIniciales}
       evento={{
         id: evento.id,
         clienteId: evento.clienteId,
@@ -113,6 +122,19 @@ export default async function ClienteEventoDetallePage({
         escalaMaxima: evento.escalaMaxima,
         duracionHeatMin: evento.duracionHeatMin,
         iframeLiveUrl: evento.iframeLiveUrl,
+        flyerUrl: evento.flyerUrl,
+        flyerKey: evento.flyerKey,
+        transmisiones: (evento.transmisiones ?? []).map((t) => ({
+          id: t.id,
+          plataforma: t.plataforma,
+          titulo: t.titulo ?? "",
+          url: t.url,
+          activa: t.activa,
+        })),
+        juradosAsignados: (evento.juradosEvento ?? []).map((j) => ({
+          usuarioId: j.usuarioId,
+          rolEnEvento: j.rolEnEvento,
+        })),
         fechas: evento.fechas,
         categoriasEvento: evento.eventosCategorias.map((ec) => ({
           eventoCategoriaId: ec.id,

@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db/client";
-import { usuarios } from "@/db/schema";
+import { perfilesJurado, usuarios } from "@/db/schema";
 import { requireAuth } from "@/lib/permissions";
 import { PerfilClient } from "@/components/panel/PerfilClient";
 
@@ -11,14 +11,22 @@ export const dynamic = "force-dynamic";
  */
 export default async function PerfilPage() {
   const user = await requireAuth();
-  const usuarioDb = await db.query.usuarios.findFirst({
-    where: eq(usuarios.id, user.id),
-    with: {
-      cliente: {
-        columns: { nombre: true },
+  const [usuarioDb, fichaJurado] = await Promise.all([
+    db.query.usuarios.findFirst({
+      where: eq(usuarios.id, user.id),
+      with: {
+        cliente: {
+          columns: { nombre: true },
+        },
       },
-    },
-  });
+    }),
+    db.query.perfilesJurado.findFirst({
+      where: and(
+        eq(perfilesJurado.usuarioId, user.id),
+        isNull(perfilesJurado.deletedAt)
+      ),
+    }),
+  ]);
 
   if (!usuarioDb) {
     return (
@@ -41,6 +49,22 @@ export default async function PerfilPage() {
         esDemo: usuarioDb.rol === "DEMO" || user.esDemo,
         ultimoLoginAt: usuarioDb.ultimoLoginAt,
         clienteNombre: usuarioDb.cliente?.nombre ?? null,
+        fichaJurado: fichaJurado
+          ? {
+              nombreCompleto: fichaJurado.nombreCompleto,
+              cargo: fichaJurado.cargo,
+              especialidad: fichaJurado.especialidad,
+              certificacion: fichaJurado.certificacion,
+              experienciaAnos: fichaJurado.experienciaAnos,
+              pais: fichaJurado.pais,
+              ciudad: fichaJurado.ciudad,
+              biografia: fichaJurado.biografia,
+              telefono: fichaJurado.telefono,
+              fotoUrl: fichaJurado.fotoUrl ?? usuarioDb.avatarUrl ?? null,
+              publico: fichaJurado.publico,
+              disponible: fichaJurado.disponible,
+            }
+          : null,
       }}
     />
   );

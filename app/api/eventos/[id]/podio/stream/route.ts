@@ -1,16 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verificarAccesoEvento } from "@/lib/queries/eventos";
-import { getHeatEnVivo, getPodioActual } from "@/lib/queries/podio";
+import {
+  getEstadoEventoVivo,
+  obtenerHuellaVivoEvento,
+} from "@/lib/queries/podio";
+import { suscribirEventoVivo } from "@/lib/realtime/bus";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const INTERVALO_ACTUALIZACION_MS = 3000;
+const INTERVALO_HUELLA_MS = 500;
 const INTERVALO_HEARTBEAT_MS = 15000;
 
 /**
- * Transmisión SSE en tiempo real del podio por categoría y el heat en vivo (`EN_CURSO`).
- * Emite estado inicial, actualizaciones cada 3 segundos y heartbeat periódico.
+ * Transmisión SSE en tiempo real sin lag perceptible (`/api/eventos/[id]/podio/stream`):
+ * escucha eventos instantáneos en memoria (`~0 ms`) y verifica huella de versión cada 500 ms.
  */
 export async function GET(
   req: NextRequest,
@@ -34,20 +38,18 @@ export async function GET(
       const encoder = new TextEncoder();
       let cerrado = false;
       let consultando = false;
+      let pendienteReenvio = false;
+      let ultimaHuella = "";
       let timerActualizacion: ReturnType<typeof setInterval> | null = null;
       let timerHeartbeat: ReturnType<typeof setInterval> | null = null;
+      let desuscribirBus: (() => void) | null = null;
 
       const limpiar = () => {
         if (cerrado) return;
         cerrado = true;
-        if (timerActualizacion) {
-          clearInterval(timerActualizacion);
-          timerActualizacion = null;
-        }
-        if (timerHeartbeat) {
-          clearInterval(timerHeartbeat);
-          timerHeartbeat = null;
-        }
+        if (timerActualizacion) clearInterval(timerActualizacion);
+        if (timerHeartbeat) clearInterval(timerHeartbeat);
+        if (desuscribirBus) desuscribirBus();
         try {
           controller.close();
         } catch {
@@ -58,56 +60,72 @@ export async function GET(
       cerrarStream = limpiar;
       req.signal.addEventListener("abort", limpiar, { once: true });
 
-      const enviarEvento = (datos: unknown) => {
+      const enviarRaw = (texto: string) => {
         if (cerrado) return;
         try {
-          controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify(datos)}\n\n`)
-          );
+          controller.enqueue(encoder.encode(texto));
         } catch {
           limpiar();
         }
       };
 
-      const enviarHeartbeat = () => {
+      const consultarYEnviar = async (
+        tipo: "init" | "update",
+        forzar = false
+      ) => {
         if (cerrado) return;
-        try {
-          controller.enqueue(encoder.encode(": ping\n\n"));
-        } catch {
-          limpiar();
+        if (consultando) {
+          if (forzar) pendienteReenvio = true;
+          return;
         }
-      };
-
-      const consultarYEnviar = async (tipo: "init" | "update") => {
-        if (cerrado || consultando) return;
         consultando = true;
         try {
-          const [podio, heatEnVivo] = await Promise.all([
-            getPodioActual(eventoId),
-            getHeatEnVivo(eventoId),
-          ]);
-          enviarEvento({
-            type: tipo,
-            eventoId,
-            timestamp: new Date().toISOString(),
-            podio,
-            heatEnVivo,
-          });
+          const huella = await obtenerHuellaVivoEvento(eventoId);
+          if (!forzar && huella === ultimaHuella) {
+            return;
+          }
+          ultimaHuella = huella;
+
+          const estadoVivo = await getEstadoEventoVivo(eventoId);
+          if (!estadoVivo) return;
+
+          enviarRaw(
+            `data: ${JSON.stringify({
+              type: tipo,
+              eventoId,
+              timestamp: new Date().toISOString(),
+              evento: estadoVivo.evento,
+              transmisiones: estadoVivo.transmisiones,
+              jurados: estadoVivo.jurados,
+              podio: estadoVivo.podio,
+              heatEnVivo: estadoVivo.heatEnVivo,
+              heatsTablero: estadoVivo.heatsTablero,
+            })}\n\n`
+          );
         } catch {
           // Evita interrumpir el stream ante un fallo transitorio de consulta
         } finally {
           consultando = false;
+          if (pendienteReenvio && !cerrado) {
+            pendienteReenvio = false;
+            void consultarYEnviar("update", true);
+          }
         }
       };
 
-      void consultarYEnviar("init");
+      enviarRaw("retry: 300\n\n");
+      void consultarYEnviar("init", true);
+
+      desuscribirBus = suscribirEventoVivo(eventoId, () => {
+        void consultarYEnviar("update", true);
+      });
 
       timerActualizacion = setInterval(() => {
-        void consultarYEnviar("update");
-      }, INTERVALO_ACTUALIZACION_MS);
+        void consultarYEnviar("update", false);
+      }, INTERVALO_HUELLA_MS);
 
       timerHeartbeat = setInterval(() => {
-        enviarHeartbeat();
+        enviarRaw(": ping\n\n");
       }, INTERVALO_HEARTBEAT_MS);
     },
     cancel() {

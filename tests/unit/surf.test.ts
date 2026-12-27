@@ -1,14 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { ServicioConfiguracion } from "@/lib/services/ServicioConfiguracion";
 import { sumarMesesExactosUtc } from "@/lib/services/ServicioSuscripciones";
+import { sanitizarSlugEventoBase } from "@/lib/surf/constantes";
+import { generarBloquesHorarios } from "@/lib/surf/cronograma";
 import { calcularResultadosHeat } from "@/lib/surf/puntajes";
 import { sortearParticipantesSeries } from "@/lib/surf/sorteo-series";
-import { generarBloquesHorarios } from "@/lib/surf/cronograma";
 import {
-  ZodLoginSchema,
+  detectarPlataformaUrl,
+  normalizarUrlTransmision,
+} from "@/lib/surf/transmisiones";
+import {
   ZodCambiarPasswordSchema,
   ZodConfigGlobalSchema,
+  ZodEventoSchema,
+  ZodLoginSchema,
   ZodOlaSchema,
+  ZodPerfilJuradoSchema,
+  ZodRegistroJuradoSchema,
 } from "@/lib/validations";
 import {
   aFechaInputCaracas,
@@ -236,6 +244,121 @@ describe("Motor de competición de surf y reglas SaaS", () => {
         puntaje: 15.5,
         prioridad: false,
         interferencia: false,
+      }).success
+    ).toBe(true);
+  });
+
+  it("normaliza enlaces de YouTube, Instagram y TikTok para transmisiones en vivo", () => {
+    expect(detectarPlataformaUrl("https://www.youtube.com/watch?v=abc123")).toBe(
+      "YOUTUBE"
+    );
+    expect(detectarPlataformaUrl("https://www.instagram.com/reel/Cxyz123/")).toBe(
+      "INSTAGRAM"
+    );
+    expect(
+      detectarPlataformaUrl("https://www.tiktok.com/@puertosurf/video/71234567890")
+    ).toBe("TIKTOK");
+
+    const yt = normalizarUrlTransmision("https://youtu.be/surfLive99?t=12");
+    expect(yt.plataforma).toBe("YOUTUBE");
+    expect(yt.embedUrl).toBe("https://www.youtube.com/embed/surfLive99");
+
+    const ytLive = normalizarUrlTransmision("https://www.youtube.com/live/cam123");
+    expect(ytLive.embedUrl).toBe("https://www.youtube.com/embed/cam123");
+
+    const ig = normalizarUrlTransmision("https://www.instagram.com/reel/ABC987/");
+    expect(ig.plataforma).toBe("INSTAGRAM");
+    expect(ig.embedUrl).toBe("https://www.instagram.com/reel/ABC987/embed");
+
+    const tt = normalizarUrlTransmision(
+      "https://www.tiktok.com/@federacion/video/7345678901234567890"
+    );
+    expect(tt.plataforma).toBe("TIKTOK");
+    expect(tt.embedUrl).toBe(
+      "https://www.tiktok.com/embed/v2/7345678901234567890"
+    );
+
+    const ttLive = normalizarUrlTransmision(
+      "https://www.tiktok.com/@federacion/live"
+    );
+    expect(ttLive.plataforma).toBe("TIKTOK");
+    expect(ttLive.embedUrl).toBeNull();
+    expect(ttLive.externalUrl).toBe("https://www.tiktok.com/@federacion/live");
+
+    const inseguro = normalizarUrlTransmision("http://youtube.com/watch?v=123");
+    expect(inseguro.embedUrl).toBeNull();
+    expect(inseguro.externalUrl).toBeNull();
+  });
+
+  it("evita colisiones de slug público con rutas reservadas del sistema", () => {
+    expect(sanitizarSlugEventoBase("jurado")).toBe("jurado-surf");
+    expect(sanitizarSlugEventoBase("panel")).toBe("panel-surf");
+    expect(sanitizarSlugEventoBase("login")).toBe("login-surf");
+    expect(sanitizarSlugEventoBase("copa-choroni-2026")).toBe(
+      "copa-choroni-2026"
+    );
+  });
+
+  it("valida flyer + múltiples transmisiones en eventos y registro de jurados", () => {
+    const eventoValido = ZodEventoSchema.safeParse({
+      nombre: "Abierto Nacional La Sabana",
+      slug: "abierto-la-sabana",
+      fechaInicio: "2026-12-28",
+      fechaFin: "2026-12-30",
+      flyerUrl:
+        "https://cdn.puertosurf.test/eventos/demo/flyer.webp",
+      flyerKey: "eventos/demo/flyer.webp",
+      transmisiones: [
+        {
+          plataforma: "YOUTUBE",
+          titulo: "Podio Principal",
+          url: "https://www.youtube.com/watch?v=surf2026",
+          activa: true,
+        },
+        {
+          plataforma: "INSTAGRAM",
+          titulo: "Backstage",
+          url: "https://www.instagram.com/reel/surfReel1/",
+          activa: true,
+        },
+        {
+          plataforma: "TIKTOK",
+          titulo: "Cámara Drone",
+          url: "https://www.tiktok.com/@surf/video/7400000000000000001",
+          activa: true,
+        },
+      ],
+    });
+    expect(eventoValido.success).toBe(true);
+
+    expect(
+      ZodPerfilJuradoSchema.safeParse({
+        nombreCompleto: "Carlos Márquez",
+        cargo: "Head Judge",
+        especialidad: "Tabla Corta / Bodyboard",
+        certificacion: "ISA Level 2",
+        experienciaAnos: "12",
+        pais: "VE",
+        publico: true,
+        disponible: true,
+      }).success
+    ).toBe(true);
+
+    expect(
+      ZodRegistroJuradoSchema.safeParse({
+        nombreCompleto: "Ana Rojas",
+        cargo: "Juez de Panel",
+        email: "ana.juez@puertosurf.local",
+        password: "debildepassword",
+      }).success
+    ).toBe(false);
+
+    expect(
+      ZodRegistroJuradoSchema.safeParse({
+        nombreCompleto: "Ana Rojas",
+        cargo: "Juez de Panel",
+        email: "ana.juez@puertosurf.local",
+        password: "JuezSeguro2026",
       }).success
     ).toBe(true);
   });

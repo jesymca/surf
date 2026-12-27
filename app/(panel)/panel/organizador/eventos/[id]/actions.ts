@@ -13,6 +13,11 @@ import {
   requirePuedeGestionarEventos,
 } from "@/lib/permissions";
 import { invalidarPdfs } from "@/lib/pdf/render";
+import { notificarCambioEventoVivo } from "@/lib/realtime/bus";
+import {
+  sincronizarJuradosEvento,
+  type JuradoAsignacionInput,
+} from "@/lib/services/ServicioEventosCompletos";
 import { asignarCronogramaFecha } from "@/lib/surf/cronograma";
 import { consolidarPodioCategoria } from "@/lib/surf/podio";
 import {
@@ -177,6 +182,10 @@ export async function asignarJuezHeatOrganizadorAction(entrada: {
       motivo: "Asignación de juez de playa a heat",
     });
 
+    await notificarCambioEventoVivo(antes.eventoCategoria.eventoId, "HEAT_ESTADO", {
+      heatId: entrada.heatId,
+    });
+
     revalidarOperacionEvento(antes.eventoCategoria.eventoId);
     return { ok: true, mensaje: "Juez asignado al heat." };
   } catch (error) {
@@ -237,6 +246,11 @@ export async function iniciarHeatOrganizadorAction(
       motivo: `Inicio de heat en vivo: ${antes.nombre}`,
     });
 
+    await notificarCambioEventoVivo(antes.eventoCategoria.eventoId, "HEAT_ESTADO", {
+      heatId,
+      estado: "EN_CURSO",
+    });
+
     revalidarOperacionEvento(antes.eventoCategoria.eventoId);
     return { ok: true, mensaje: `Heat "${antes.nombre}" ahora está EN VIVO.` };
   } catch (error) {
@@ -281,6 +295,11 @@ export async function cerrarYAvanzarHeatOrganizadorAction(
       motivo: resumen.esFinal
         ? "Cierre de Final y consolidación de podio oficial"
         : "Cierre de heat y avance automático al cuadro de progresión",
+    });
+
+    await notificarCambioEventoVivo(antes.eventoCategoria.eventoId, "HEAT_ESTADO", {
+      heatId,
+      estado: "FINALIZADO",
     });
 
     revalidarOperacionEvento(antes.eventoCategoria.eventoId);
@@ -343,6 +362,11 @@ export async function reabrirHeatOrganizadorAction(
       datosAntes: antes,
       datosDespues: despues,
       motivo: motivoLimpio,
+    });
+
+    await notificarCambioEventoVivo(antes.eventoCategoria.eventoId, "HEAT_ESTADO", {
+      heatId,
+      estado: "EN_CURSO",
     });
 
     revalidarOperacionEvento(antes.eventoCategoria.eventoId);
@@ -481,6 +505,11 @@ export async function publicarYActualizarEstadoEventoAction(entrada: {
       motivo: `Actualización de publicación (${entrada.estado})`,
     });
 
+    await notificarCambioEventoVivo(entrada.eventoId, "EVENTO_ACTUALIZADO", {
+      estado: entrada.estado,
+      publico: entrada.publico,
+    });
+
     revalidarOperacionEvento(entrada.eventoId);
     return {
       ok: true,
@@ -490,6 +519,44 @@ export async function publicarYActualizarEstadoEventoAction(entrada: {
     };
   } catch (error) {
     return manejarErrorAccion(error, "No se pudo actualizar la publicación.");
+  }
+}
+
+/**
+ * Asigna o actualiza los jurados habilitados para un evento desde la consola del organizador.
+ */
+export async function asignarJuradosOrganizadorAction(entrada: {
+  eventoId: string;
+  asignaciones: JuradoAsignacionInput[];
+}): Promise<ResultadoAccion> {
+  try {
+    const ev = await db.query.eventos.findFirst({
+      where: eq(eventos.id, entrada.eventoId),
+    });
+    if (!ev) return { ok: false, error: "Campeonato no encontrado." };
+
+    const user = await requirePuedeGestionarEventos(ev.clienteId);
+    await requireNotDemo(user);
+
+    await sincronizarJuradosEvento({
+      eventoId: ev.id,
+      clienteId: ev.clienteId,
+      eventoSlug: ev.slug,
+      asignaciones: entrada.asignaciones,
+      actor: {
+        id: user.id,
+        name: user.name ?? null,
+        email: user.email ?? null,
+        rol: user.rol,
+      },
+    });
+
+    return {
+      ok: true,
+      mensaje: `Panel de jurados actualizado (${entrada.asignaciones.length} seleccionados).`,
+    };
+  } catch (error) {
+    return manejarErrorAccion(error, "No se pudieron actualizar los jurados.");
   }
 }
 

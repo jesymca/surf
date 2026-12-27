@@ -19,9 +19,13 @@ import {
 } from "@/db/schema";
 import { requireRol } from "@/lib/permissions";
 import { invalidarPdfs } from "@/lib/pdf/render";
+import { notificarCambioEventoVivo } from "@/lib/realtime/bus";
+import {
+  generarSlugEventoUnico,
+  sincronizarTransmisionesEvento,
+} from "@/lib/services/ServicioEventosCompletos";
 import { consolidarPodioCategoria } from "@/lib/surf/podio";
 import { COLORES_LYCRA, recalcularPuntajesHeat } from "@/lib/surf/puntajes";
-import { generarSlug } from "@/lib/utils";
 import {
   ZodEventoSchema,
   ZodOlaSchema,
@@ -120,12 +124,16 @@ export async function guardarEventoGlobalAction(entrada: {
         return { ok: false, error: "Campeonato no encontrado." };
       }
 
+      const slugEditado = d.slug?.trim()
+        ? await generarSlugEventoUnico(d.slug, antes.id)
+        : antes.slug;
+
       const [despues] = await db
         .update(eventos)
         .set({
           clienteId: entrada.clienteId,
           nombre: d.nombre,
-          slug: d.slug?.trim() ? generarSlug(d.slug) : antes.slug,
+          slug: slugEditado,
           descripcion: d.descripcion ?? null,
           estado: d.estado,
           fechaInicio: d.fechaInicio,
@@ -140,6 +148,10 @@ export async function guardarEventoGlobalAction(entrada: {
           mejoresOlas: d.mejoresOlas,
           escalaMaxima: d.escalaMaxima,
           duracionHeatMin: d.duracionHeatMin,
+          flyerUrl:
+            d.flyerUrl !== undefined ? d.flyerUrl || null : antes.flyerUrl,
+          flyerKey:
+            d.flyerKey !== undefined ? d.flyerKey || null : antes.flyerKey,
           iframeLiveUrl: d.iframeLiveUrl || null,
           publicadoAt: d.publico ? antes.publicadoAt ?? ahora : null,
           finalizadoAt: d.estado === "FINALIZADO" ? antes.finalizadoAt ?? ahora : null,
@@ -147,6 +159,16 @@ export async function guardarEventoGlobalAction(entrada: {
         })
         .where(eq(eventos.id, entrada.eventoId))
         .returning();
+
+      if (d.transmisiones) {
+        await sincronizarTransmisionesEvento({
+          eventoId: despues.id,
+          clienteId: despues.clienteId,
+          transmisiones: d.transmisiones,
+          actor: admin,
+          motivo: entrada.motivo || "Edición de transmisiones por Super Admin",
+        });
+      }
 
       await invalidarPdfs(despues.id);
       await auditarAccionPanel({
@@ -159,13 +181,18 @@ export async function guardarEventoGlobalAction(entrada: {
         datosDespues: despues,
         motivo: entrada.motivo || "Edición de campeonato por Super Admin",
       });
+      await notificarCambioEventoVivo(despues.id, "EVENTO_ACTUALIZADO", {
+        slug: despues.slug,
+      });
 
       revalidarTodoEventos();
+      revalidatePath(`/${antes.slug}`);
+      revalidatePath(`/${despues.slug}`);
+      revalidatePath(`/jurado/${despues.slug}`);
       return { ok: true, mensaje: `Campeonato "${despues.nombre}" actualizado.` };
     }
 
-    const baseSlug = generarSlug(d.slug || d.nombre) || "campeonato";
-    const slugUnico = `${baseSlug}-${crypto.randomUUID().slice(0, 5)}`;
+    const slugUnico = await generarSlugEventoUnico(d.slug || d.nombre);
 
     const [creado] = await db
       .insert(eventos)
@@ -187,6 +214,8 @@ export async function guardarEventoGlobalAction(entrada: {
         mejoresOlas: d.mejoresOlas,
         escalaMaxima: d.escalaMaxima,
         duracionHeatMin: d.duracionHeatMin,
+        flyerUrl: d.flyerUrl || null,
+        flyerKey: d.flyerKey || null,
         iframeLiveUrl: d.iframeLiveUrl || null,
         publicadoAt: d.publico ? ahora : null,
         createdBy: admin.id,
@@ -194,6 +223,16 @@ export async function guardarEventoGlobalAction(entrada: {
         updatedAt: ahora,
       })
       .returning();
+
+    if (d.transmisiones && d.transmisiones.length > 0) {
+      await sincronizarTransmisionesEvento({
+        eventoId: creado.id,
+        clienteId: creado.clienteId,
+        transmisiones: d.transmisiones,
+        actor: admin,
+        motivo: entrada.motivo || "Transmisiones iniciales por Super Admin",
+      });
+    }
 
     await auditarAccionPanel({
       usuario: admin,
@@ -207,6 +246,8 @@ export async function guardarEventoGlobalAction(entrada: {
     });
 
     revalidarTodoEventos();
+    revalidatePath(`/${creado.slug}`);
+    revalidatePath(`/jurado/${creado.slug}`);
     return { ok: true, mensaje: `Campeonato "${creado.nombre}" creado.` };
   } catch (error) {
     return manejarErrorAccion(error, "No se pudo guardar el campeonato.");
@@ -880,6 +921,10 @@ export async function guardarHeatGlobalAction(entrada: {
         motivo: d.motivo || "Edición de heat por Super Admin",
       });
 
+      await notificarCambioEventoVivo(ec.eventoId, "HEAT_ESTADO", {
+        heatId: despues.id,
+        estado: despues.estado,
+      });
       revalidarTodoEventos();
       return { ok: true, mensaje: `Heat "${despues.nombre}" actualizado.` };
     }
@@ -1110,11 +1155,16 @@ export async function guardarOlaSuperAdminAction(entrada: {
       entidadId: olaResultado.id,
       datosAntes: antes,
       datosDespues: olaResultado,
-      motivo:
-        entrada.motivo ||
-        `Corrección de puntaje por Super Admin (estado heat: ${heat.estado})`,
+        motivo:
+          entrada.motivo ||
+          `Corrección de puntaje por Super Admin (estado heat: ${heat.estado})`,
     });
 
+    await notificarCambioEventoVivo(
+      heat.eventoCategoria.eventoId,
+      "PUNTAJE_ACTUALIZADO",
+      { heatId: heat.id, olaId: olaResultado.id }
+    );
     revalidarTodoEventos();
     return {
       ok: true,
@@ -1169,6 +1219,11 @@ export async function eliminarOlaSuperAdminAction(
       motivo,
     });
 
+    await notificarCambioEventoVivo(
+      heat.eventoCategoria.eventoId,
+      "PUNTAJE_ACTUALIZADO",
+      { heatId, olaId, eliminada: true }
+    );
     revalidarTodoEventos();
     return {
       ok: true,

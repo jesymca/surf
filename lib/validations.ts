@@ -400,6 +400,40 @@ export const ZodEventoSchema = z
       .optional()
       .nullable()
       .or(z.literal("")),
+    flyerUrl: z
+      .string()
+      .trim()
+      .url("La URL del flyer del evento debe ser válida.")
+      .optional()
+      .nullable()
+      .or(z.literal("")),
+    flyerKey: z.string().trim().max(300).optional().nullable(),
+    transmisiones: z
+      .array(
+        z.object({
+          id: z.string().trim().optional(),
+          plataforma: z
+            .enum(["YOUTUBE", "INSTAGRAM", "TIKTOK", "OTRA"])
+            .default("YOUTUBE"),
+          titulo: z
+            .string()
+            .trim()
+            .max(120, "El título de la transmisión no puede superar 120 caracteres.")
+            .optional()
+            .nullable(),
+          url: z
+            .string()
+            .trim()
+            .url("Cada enlace de transmisión debe ser una URL HTTPS válida.")
+            .refine(
+              (u) => u.startsWith("https://"),
+              "Los enlaces de transmisión deben iniciar con https://"
+            ),
+          activa: z.boolean().default(true),
+        })
+      )
+      .max(12, "Se permiten máximo 12 enlaces de transmisión por evento.")
+      .optional(),
   })
   .refine((datos) => datos.avanzanPorHeat < datos.surfistasPorHeat, {
     message:
@@ -582,6 +616,126 @@ export const ZodClienteAdminSchema = z.object({
   motivo: z.string().trim().max(300).optional(),
 });
 
+/**
+ * Esquema para enlace individual de transmisión en vivo (YouTube, Instagram, TikTok).
+ */
+export const ZodTransmisionEventoSchema = z.object({
+  plataforma: z
+    .enum(["YOUTUBE", "INSTAGRAM", "TIKTOK", "OTRA"])
+    .default("YOUTUBE"),
+  titulo: z.string().trim().max(120).optional().nullable(),
+  url: z
+    .string({ required_error: "Ingresa la URL de transmisión." })
+    .trim()
+    .url("La URL de transmisión no es válida.")
+    .refine(
+      (u) => u.startsWith("https://"),
+      "La transmisión en vivo debe usar protocolo HTTPS."
+    ),
+  activa: z.boolean().default(true),
+});
+
+/**
+ * Esquema para edición o creación de ficha de juez por el propio jurado o SUPER_ADMIN.
+ */
+export const ZodPerfilJuradoSchema = z.object({
+  nombreCompleto: z
+    .string({ required_error: "El nombre completo del juez es obligatorio." })
+    .trim()
+    .min(2, "El nombre debe tener al menos 2 caracteres.")
+    .max(120, "El nombre no puede superar 120 caracteres."),
+  cargo: z
+    .string({ required_error: "Indica tu cargo o función como jurado." })
+    .trim()
+    .min(2, "El cargo debe tener al menos 2 caracteres.")
+    .max(120, "El cargo no puede superar 120 caracteres."),
+  especialidad: z
+    .string()
+    .trim()
+    .max(160, "La especialidad no puede superar 160 caracteres.")
+    .optional()
+    .nullable(),
+  certificacion: z
+    .string()
+    .trim()
+    .max(160, "La certificación no puede superar 160 caracteres.")
+    .optional()
+    .nullable(),
+  experienciaAnos: z.preprocess(
+    normalizarNumeroNullable,
+    z
+      .number({ invalid_type_error: "Los años de experiencia deben ser un número." })
+      .int("Los años de experiencia deben ser enteros.")
+      .min(0, "Los años de experiencia no pueden ser negativos.")
+      .max(80, "Valor de experiencia inválido.")
+      .nullable()
+      .optional()
+  ),
+  pais: z.string().trim().min(2, "Indica el país.").max(60).default("VE"),
+  ciudad: z.string().trim().max(80).optional().nullable(),
+  biografia: z.string().trim().max(1000).optional().nullable(),
+  telefono: z.string().trim().max(30).optional().nullable(),
+  fotoUrl: z
+    .string()
+    .trim()
+    .url("La URL de la fotografía debe ser válida.")
+    .optional()
+    .nullable()
+    .or(z.literal("")),
+  fotoKey: z.string().trim().max(300).optional().nullable(),
+  publico: z.boolean().default(true),
+  disponible: z.boolean().default(true),
+});
+
+/**
+ * Esquema para auto-registro de un nuevo juez con credenciales en /jurado/[evento].
+ */
+export const ZodRegistroJuradoSchema = ZodPerfilJuradoSchema.extend({
+  email: z
+    .string({ required_error: "El correo electrónico es obligatorio." })
+    .trim()
+    .toLowerCase()
+    .email("Ingresa un correo electrónico válido.")
+    .max(150),
+  password: z
+    .string({ required_error: "Define una contraseña segura." })
+    .min(8, "La contraseña debe tener al menos 8 caracteres.")
+    .max(120, "La contraseña es demasiado larga.")
+    .regex(/[A-Z]/, "La contraseña debe incluir al menos una letra mayúscula.")
+    .regex(/[0-9]/, "La contraseña debe incluir al menos un número."),
+  eventoId: z.string().trim().optional().nullable(),
+});
+
+/**
+ * Esquema para CRUD completo de jurados desde SUPER_ADMIN.
+ */
+export const ZodJuradoAdminSchema = ZodPerfilJuradoSchema.extend({
+  email: z
+    .string({ required_error: "El correo electrónico es obligatorio." })
+    .trim()
+    .toLowerCase()
+    .email("Ingresa un correo electrónico válido.")
+    .max(150),
+  password: z
+    .string()
+    .min(8, "La contraseña debe tener al menos 8 caracteres.")
+    .max(120)
+    .optional()
+    .or(z.literal("")),
+  activo: z.boolean().default(true),
+  motivo: z.string().trim().max(300).optional(),
+});
+
+/**
+ * Esquema para asignar o actualizar el rol de un jurado dentro de un campeonato.
+ */
+export const ZodAsignacionJuradoSchema = z.object({
+  usuarioId: z.string().trim().min(1, "Selecciona un jurado válido."),
+  rolEnEvento: z
+    .enum(["HEAD_JUDGE", "JUEZ_PANEL", "JUEZ_PRIORIDAD", "JUEZ"])
+    .default("JUEZ_PANEL"),
+});
+
 export type LoginInput = z.infer<typeof ZodLoginSchema>;
 export type RegistroInput = z.infer<typeof ZodRegistroSchema>;
 export type CambiarPasswordInput = z.infer<typeof ZodCambiarPasswordSchema>;
@@ -593,3 +747,6 @@ export type SurfistaInput = z.infer<typeof ZodSurfistaSchema>;
 export type OlaInput = z.infer<typeof ZodOlaSchema>;
 export type UsuarioAdminInput = z.infer<typeof ZodUsuarioAdminSchema>;
 export type ClienteAdminInput = z.infer<typeof ZodClienteAdminSchema>;
+export type PerfilJuradoInput = z.infer<typeof ZodPerfilJuradoSchema>;
+export type RegistroJuradoInput = z.infer<typeof ZodRegistroJuradoSchema>;
+export type JuradoAdminInput = z.infer<typeof ZodJuradoAdminSchema>;

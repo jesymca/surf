@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { usuarios } from "./auth";
 import { clientes } from "./tenants";
 
 /**
@@ -76,6 +77,9 @@ export const eventos = sqliteTable("eventos", {
   escalaMaxima: real("escala_maxima").notNull().default(10.0),
   duracionHeatMin: integer("duracion_heat_min").notNull().default(20),
   iframeLiveUrl: text("iframe_live_url"),
+  flyerUrl: text("flyer_url"),
+  flyerKey: text("flyer_key"),
+  liveVersion: integer("live_version").notNull().default(1),
   publicadoAt: text("publicado_at"),
   finalizadoAt: text("finalizado_at"),
   createdAt: text("created_at")
@@ -148,3 +152,67 @@ export const fechasEvento = sqliteTable("fechas_evento", {
   nombre: text("nombre"),
   notas: text("notas"),
 });
+
+/**
+ * Enlaces múltiples de transmisión en vivo asociados a un evento (YouTube, Instagram, TikTok).
+ */
+export const eventosTransmisiones = sqliteTable("eventos_transmisiones", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  eventoId: text("evento_id")
+    .notNull()
+    .references(() => eventos.id, { onDelete: "cascade" }),
+  plataforma: text("plataforma", {
+    enum: ["YOUTUBE", "INSTAGRAM", "TIKTOK", "OTRA"],
+  })
+    .notNull()
+    .default("YOUTUBE"),
+  titulo: text("titulo"),
+  url: text("url").notNull(),
+  orden: integer("orden").notNull().default(1),
+  activa: integer("activa", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at")
+    .notNull()
+    .default(sql`CURRENT_TIMESTAMP`),
+});
+
+/**
+ * Jurados seleccionados por el creador/organizador para juzgar un campeonato específico.
+ */
+export const eventoJurados = sqliteTable(
+  "evento_jurados",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    eventoId: text("evento_id")
+      .notNull()
+      .references(() => eventos.id, { onDelete: "cascade" }),
+    usuarioId: text("usuario_id")
+      .notNull()
+      .references(() => usuarios.id, { onDelete: "cascade" }),
+    rolEnEvento: text("rol_en_evento", {
+      enum: ["HEAD_JUDGE", "JUEZ_PANEL", "JUEZ_PRIORIDAD", "JUEZ"],
+    })
+      .notNull()
+      .default("JUEZ_PANEL"),
+    asignadoPor: text("asignado_por"),
+    activo: integer("activo", { mode: "boolean" }).notNull().default(true),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (tabla) => ({
+    uniqueEventoJurado: uniqueIndex("uniq_evento_jurado").on(
+      tabla.eventoId,
+      tabla.usuarioId
+    ),
+  })
+);
