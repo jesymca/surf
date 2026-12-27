@@ -7,6 +7,7 @@ import { perfilesJurado, usuarios } from "@/db/schema";
 import { notificarCambioJurados } from "@/lib/realtime/bus";
 import { ServicioAuditoria } from "@/lib/services/ServicioAuditoria";
 import { ServicioR2 } from "@/lib/services/ServicioR2";
+import { normalizarDocumentoLibre } from "@/lib/surf/documentos";
 import { ZodRegistroJuradoSchema, formatearErroresZod } from "@/lib/validations";
 
 export const runtime = "nodejs";
@@ -30,6 +31,8 @@ export async function POST(req: NextRequest) {
       }
       payloadCrudo = {
         nombreCompleto: String(fd.get("nombreCompleto") ?? ""),
+        tipoDocumento: String(fd.get("tipoDocumento") ?? "V") || "V",
+        documento: String(fd.get("documento") ?? "") || null,
         cargo: String(fd.get("cargo") ?? ""),
         especialidad: String(fd.get("especialidad") ?? "") || null,
         certificacion: String(fd.get("certificacion") ?? "") || null,
@@ -112,11 +115,15 @@ export async function POST(req: NextRequest) {
       })
       .returning();
 
+    const docNorm = normalizarDocumentoLibre(d.documento, d.tipoDocumento);
+
     const [ficha] = await db
       .insert(perfilesJurado)
       .values({
         usuarioId: nuevoUsuario.id,
         nombreCompleto: d.nombreCompleto,
+        tipoDocumento: docNorm.tipoDocumento,
+        documento: docNorm.documento,
         cargo: d.cargo,
         especialidad: d.especialidad ?? null,
         certificacion: d.certificacion ?? null,

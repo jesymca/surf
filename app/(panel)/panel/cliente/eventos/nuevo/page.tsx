@@ -1,8 +1,9 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { db } from "@/db/client";
-import { categorias, disciplinas, playas, surfistas } from "@/db/schema";
+import { categorias, disciplinas, playas } from "@/db/schema";
 import { requireRol } from "@/lib/permissions";
 import { listarJuradosParaSelector } from "@/lib/queries/jurados";
+import { buscarSurfistasGlobalesParaSeleccion } from "@/lib/queries/surfistas";
 import { esSuscripcionVigente } from "@/lib/utils";
 import { resolverClienteParaPanel } from "@/app/(panel)/panel/_lib/tenant-server";
 import { ClienteEventoNuevoClient } from "@/components/panel/ClienteEventoNuevoClient";
@@ -41,17 +42,7 @@ export default async function ClienteEventoNuevoPage({
       orderBy: [asc(categorias.nombre)],
     }),
     db.select().from(disciplinas).orderBy(asc(disciplinas.codigo)),
-    db
-      .select({
-        id: surfistas.id,
-        nombre: surfistas.nombre,
-        apellido: surfistas.apellido,
-      })
-      .from(surfistas)
-      .where(
-        and(eq(surfistas.clienteId, cliente.id), isNull(surfistas.deletedAt))
-      )
-      .orderBy(asc(surfistas.apellido), asc(surfistas.nombre)),
+    buscarSurfistasGlobalesParaSeleccion("", 80),
     listarJuradosParaSelector(),
   ]);
 
@@ -76,7 +67,9 @@ export default async function ClienteEventoNuevoPage({
       disciplinas={disciplinasLista}
       surfistasIniciales={surfistasCliente.map((s) => ({
         id: s.id,
-        nombreCompleto: `${s.apellido}, ${s.nombre}`,
+        nombreCompleto: s.documento
+          ? `${s.nombreCompleto} (${s.documento})`
+          : s.nombreCompleto,
       }))}
       juradosIniciales={juradosIniciales}
     />

@@ -27,6 +27,7 @@ import {
   inscribirSurfistaClienteAction,
   quitarCategoriaEventoClienteAction,
 } from "@/app/(panel)/panel/cliente/eventos/actions";
+import { BuscadorSurfistasGlobal } from "@/components/shared/BuscadorSurfistasGlobal";
 import { GestorFlyerR2 } from "@/components/shared/GestorFlyerR2";
 import {
   GestorTransmisionesLive,
@@ -820,73 +821,90 @@ export function ClienteEventoDetalleClient({
         </div>
 
         {puedeGestionarEventos && evento.categoriasEvento.length > 0 ? (
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const res = await inscribirSurfistaClienteAction({
-                eventoId: evento.id,
-                categoriaId: insCatId,
-                surfistaId: insSurfistaId,
-                seed: insSeed ? Number(insSeed) : null,
-                dorsal: insDorsal.trim() || null,
-              });
-              if (!res.ok) toast.error(res.error);
-              else {
-                toast.exito(res.mensaje ?? "Inscrito.");
-                setInsSeed("");
-                setInsDorsal("");
-                router.refresh();
-              }
-            }}
-            className="grid grid-cols-1 gap-2 rounded-xl border border-foam-dark bg-foam/45 p-3 sm:grid-cols-5"
-          >
-            <select
-              required
-              value={insCatId}
-              onChange={(e) => setInsCatId(e.target.value)}
-              className="rounded-lg border border-foam-dark bg-white px-2.5 py-2 text-xs"
+          <div className="space-y-3">
+            <BuscadorSurfistasGlobal
+              surfistaSeleccionadoId={insSurfistaId}
+              textoAccion="Elegir surfista"
+              alSeleccionar={(s) => {
+                setInsSurfistaId(s.id);
+                toast.info(`Surfista seleccionado: ${s.nombreCompleto}`);
+              }}
+            />
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const res = await inscribirSurfistaClienteAction({
+                  eventoId: evento.id,
+                  categoriaId: insCatId,
+                  surfistaId: insSurfistaId,
+                  seed: insSeed ? Number(insSeed) : null,
+                  dorsal: insDorsal.trim() || null,
+                });
+                if (!res.ok) toast.error(res.error);
+                else {
+                  toast.exito(res.mensaje ?? "Inscrito.");
+                  setInsSeed("");
+                  setInsDorsal("");
+                  router.refresh();
+                }
+              }}
+              className="grid grid-cols-1 gap-2 rounded-xl border border-foam-dark bg-foam/45 p-3 sm:grid-cols-5"
             >
-              {evento.categoriasEvento.map((ec) => (
-                <option key={ec.categoriaId} value={ec.categoriaId}>
-                  {ec.nombre}
-                </option>
-              ))}
-            </select>
-            <select
-              required
-              value={insSurfistaId}
-              onChange={(e) => setInsSurfistaId(e.target.value)}
-              className="rounded-lg border border-foam-dark bg-white px-2.5 py-2 text-xs sm:col-span-2"
-            >
-              {surfistasCliente.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.nombreCompleto}
-                </option>
-              ))}
-            </select>
-            <div className="flex gap-2">
-              <input
-                type="number"
-                placeholder="Seed"
-                value={insSeed}
-                onChange={(e) => setInsSeed(e.target.value)}
-                className="w-20 rounded-lg border border-foam-dark bg-white px-2 py-2 text-xs"
-              />
-              <input
-                type="text"
-                placeholder="Dorsal"
-                value={insDorsal}
-                onChange={(e) => setInsDorsal(e.target.value)}
-                className="flex-1 rounded-lg border border-foam-dark bg-white px-2 py-2 text-xs"
-              />
-            </div>
-            <button
-              type="submit"
-              className="rounded-lg bg-sun px-3 py-2 text-xs font-bold text-ocean-deep hover:bg-sun-dark"
-            >
-              + Inscribir
-            </button>
-          </form>
+              <select
+                required
+                value={insCatId}
+                onChange={(e) => setInsCatId(e.target.value)}
+                className="rounded-lg border border-foam-dark bg-white px-2.5 py-2 text-xs"
+              >
+                {evento.categoriasEvento.map((ec) => (
+                  <option key={ec.categoriaId} value={ec.categoriaId}>
+                    {ec.nombre}
+                  </option>
+                ))}
+              </select>
+              <select
+                required
+                value={insSurfistaId}
+                onChange={(e) => setInsSurfistaId(e.target.value)}
+                className="rounded-lg border border-foam-dark bg-white px-2.5 py-2 text-xs sm:col-span-2"
+              >
+                {surfistasCliente.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.nombreCompleto}
+                  </option>
+                ))}
+                {!surfistasCliente.some((s) => s.id === insSurfistaId) &&
+                insSurfistaId ? (
+                  <option value={insSurfistaId}>
+                    Surfista seleccionado de búsqueda global
+                  </option>
+                ) : null}
+              </select>
+              <div className="flex gap-2">
+                <input
+                  type="number"
+                  placeholder="Seed"
+                  value={insSeed}
+                  onChange={(e) => setInsSeed(e.target.value)}
+                  className="w-20 rounded-lg border border-foam-dark bg-white px-2 py-2 text-xs"
+                />
+                <input
+                  type="text"
+                  placeholder="Dorsal"
+                  value={insDorsal}
+                  onChange={(e) => setInsDorsal(e.target.value)}
+                  className="flex-1 rounded-lg border border-foam-dark bg-white px-2 py-2 text-xs"
+                />
+              </div>
+              <button
+                type="submit"
+                className="rounded-lg bg-sun px-3 py-2 text-xs font-bold text-ocean-deep hover:bg-sun-dark"
+              >
+                + Inscribir
+              </button>
+            </form>
+          </div>
         ) : null}
 
         {evento.inscripciones.length === 0 ? (

@@ -14,7 +14,15 @@ export const usuarios = sqliteTable("usuarios", {
   passwordHash: text("password_hash").notNull(),
   nombre: text("nombre").notNull(),
   rol: text("rol", {
-    enum: ["SUPER_ADMIN", "ADMIN_CLIENTE", "ORGANIZADOR", "JUEZ", "LECTOR", "DEMO"],
+    enum: [
+      "SUPER_ADMIN",
+      "ADMIN_CLIENTE",
+      "ORGANIZADOR",
+      "JUEZ",
+      "SURFISTA",
+      "LECTOR",
+      "DEMO",
+    ],
   }).notNull(),
   clienteId: text("cliente_id").references(() => clientes.id),
   telefono: text("telefono"),
@@ -70,6 +78,12 @@ export const perfilesJurado = sqliteTable("perfiles_jurado", {
     .unique()
     .references(() => usuarios.id, { onDelete: "cascade" }),
   nombreCompleto: text("nombre_completo").notNull(),
+  tipoDocumento: text("tipo_documento", {
+    enum: ["V", "E", "PASAPORTE"],
+  })
+    .notNull()
+    .default("V"),
+  documento: text("documento"),
   cargo: text("cargo").notNull(),
   especialidad: text("especialidad"),
   certificacion: text("certificacion"),

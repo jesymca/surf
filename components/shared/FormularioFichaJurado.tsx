@@ -2,10 +2,18 @@
 
 import * as React from "react";
 import { Camera, Loader2, Save, ShieldCheck } from "lucide-react";
+import { CampoDocumentoIdentidad } from "@/components/shared/CampoDocumentoIdentidad";
 import { useToast } from "@/components/ui/ToastProvider";
+import {
+  descomponerDocumento,
+  formatearDocumentoIdentidad,
+  type TipoDocumentoIdentidad,
+} from "@/lib/surf/documentos";
 
 export interface FichaJuradoEditableDTO {
   nombreCompleto: string;
+  tipoDocumento?: "V" | "E" | "PASAPORTE";
+  documento?: string | null;
   cargo: string;
   especialidad: string | null;
   certificacion: string | null;
@@ -35,17 +43,22 @@ export function FormularioFichaJurado({
   const toast = useToast();
   const inputFileRef = React.useRef<HTMLInputElement>(null);
 
+  const docInit = descomponerDocumento(fichaInicial?.documento);
   const [nombreCompleto, setNombreCompleto] = React.useState(
-    fichaInicial?.nombreCompleto ?? nombreUsuarioFallback
+    (fichaInicial?.nombreCompleto ?? nombreUsuarioFallback).toUpperCase()
   );
+  const [tipoDocumento, setTipoDocumento] = React.useState<TipoDocumentoIdentidad>(
+    fichaInicial?.tipoDocumento ?? docInit.tipo
+  );
+  const [numeroDocumento, setNumeroDocumento] = React.useState(docInit.numero);
   const [cargo, setCargo] = React.useState(
-    fichaInicial?.cargo ?? "Juez de Competición"
+    (fichaInicial?.cargo ?? "JUEZ DE COMPETICIÓN").toUpperCase()
   );
   const [especialidad, setEspecialidad] = React.useState(
-    fichaInicial?.especialidad ?? ""
+    (fichaInicial?.especialidad ?? "").toUpperCase()
   );
   const [certificacion, setCertificacion] = React.useState(
-    fichaInicial?.certificacion ?? ""
+    (fichaInicial?.certificacion ?? "").toUpperCase()
   );
   const [experienciaAnos, setExperienciaAnos] = React.useState(
     fichaInicial?.experienciaAnos !== null &&
@@ -100,13 +113,18 @@ export function FormularioFichaJurado({
     setGuardando(true);
     try {
       const fd = new FormData();
-      fd.append("nombreCompleto", nombreCompleto);
-      fd.append("cargo", cargo);
-      fd.append("especialidad", especialidad);
-      fd.append("certificacion", certificacion);
+      fd.append("nombreCompleto", nombreCompleto.toUpperCase());
+      fd.append("tipoDocumento", tipoDocumento);
+      fd.append(
+        "documento",
+        formatearDocumentoIdentidad(tipoDocumento, numeroDocumento) ?? ""
+      );
+      fd.append("cargo", cargo.toUpperCase());
+      fd.append("especialidad", especialidad.toUpperCase());
+      fd.append("certificacion", certificacion.toUpperCase());
       fd.append("experienciaAnos", experienciaAnos);
-      fd.append("pais", pais);
-      fd.append("ciudad", ciudad);
+      fd.append("pais", pais.toUpperCase());
+      fd.append("ciudad", ciudad.toUpperCase());
       fd.append("telefono", telefono);
       fd.append("biografia", biografia);
       fd.append("publico", String(publico));
@@ -192,6 +210,16 @@ export function FormularioFichaJurado({
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <CampoDocumentoIdentidad
+            idPrefijo="ficha-juez-doc"
+            tipo={tipoDocumento}
+            numero={numeroDocumento}
+            alCambiarTipo={setTipoDocumento}
+            alCambiarNumero={setNumeroDocumento}
+          />
+        </div>
+
         <div className="space-y-1">
           <label className="block text-xs font-bold text-ocean">
             Nombre completo <span className="text-coral">*</span>
@@ -200,8 +228,8 @@ export function FormularioFichaJurado({
             type="text"
             required
             value={nombreCompleto}
-            onChange={(e) => setNombreCompleto(e.target.value)}
-            className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm text-ocean"
+            onChange={(e) => setNombreCompleto(e.target.value.toUpperCase())}
+            className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm uppercase text-ocean"
           />
         </div>
 
@@ -212,10 +240,10 @@ export function FormularioFichaJurado({
           <input
             type="text"
             required
-            placeholder="Ej. Head Judge · Juez Principal ISA"
+            placeholder="HEAD JUDGE · JUEZ PRINCIPAL ISA"
             value={cargo}
-            onChange={(e) => setCargo(e.target.value)}
-            className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm text-ocean"
+            onChange={(e) => setCargo(e.target.value.toUpperCase())}
+            className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm uppercase text-ocean"
           />
         </div>
 
@@ -225,10 +253,10 @@ export function FormularioFichaJurado({
           </label>
           <input
             type="text"
-            placeholder="Tabla Corta, Bodyboard, SUP, Longboard"
+            placeholder="TABLA CORTA, BODYBOARD, SUP, LONGBOARD"
             value={especialidad}
-            onChange={(e) => setEspecialidad(e.target.value)}
-            className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm text-ocean"
+            onChange={(e) => setEspecialidad(e.target.value.toUpperCase())}
+            className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm uppercase text-ocean"
           />
         </div>
 
@@ -238,10 +266,10 @@ export function FormularioFichaJurado({
           </label>
           <input
             type="text"
-            placeholder="Ej. ISA Nivel 2 · Federación Venezolana de Surf"
+            placeholder="ISA NIVEL 2 · FEDERACIÓN VENEZOLANA DE SURF"
             value={certificacion}
-            onChange={(e) => setCertificacion(e.target.value)}
-            className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm text-ocean"
+            onChange={(e) => setCertificacion(e.target.value.toUpperCase())}
+            className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm uppercase text-ocean"
           />
         </div>
 

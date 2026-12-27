@@ -3,6 +3,13 @@ import { ServicioConfiguracion } from "@/lib/services/ServicioConfiguracion";
 import { sumarMesesExactosUtc } from "@/lib/services/ServicioSuscripciones";
 import { sanitizarSlugEventoBase } from "@/lib/surf/constantes";
 import { generarBloquesHorarios } from "@/lib/surf/cronograma";
+import {
+  aMayusculas,
+  descomponerDocumento,
+  esNumeroDocumentoValido,
+  formatearDocumentoIdentidad,
+  normalizarDocumentoLibre,
+} from "@/lib/surf/documentos";
 import { calcularResultadosHeat } from "@/lib/surf/puntajes";
 import { sortearParticipantesSeries } from "@/lib/surf/sorteo-series";
 import {
@@ -15,8 +22,11 @@ import {
   ZodEventoSchema,
   ZodLoginSchema,
   ZodOlaSchema,
+  ZodParticipacionCampeonatoSchema,
   ZodPerfilJuradoSchema,
+  ZodPerfilSurfistaSchema,
   ZodRegistroJuradoSchema,
+  ZodRegistroSurfistaSchema,
 } from "@/lib/validations";
 import {
   aFechaInputCaracas,
@@ -147,9 +157,22 @@ describe("Motor de competición de surf y reglas SaaS", () => {
     ]);
   });
 
-  it("valida credenciales demo y prohíbe mantener la clave semilla", () => {
+  it("valida usuarios de prueba por perfil (federacion, juez, surfista) y prohíbe clave semilla", () => {
     expect(
-      ZodLoginSchema.safeParse({ identificador: "demo", password: "demo" }).success
+      ZodLoginSchema.safeParse({
+        identificador: "federacion",
+        password: "federacion",
+      }).success
+    ).toBe(true);
+    expect(
+      ZodLoginSchema.safeParse({ identificador: "juez", password: "juez" })
+        .success
+    ).toBe(true);
+    expect(
+      ZodLoginSchema.safeParse({
+        identificador: "surfista",
+        password: "surfista",
+      }).success
     ).toBe(true);
 
     expect(
@@ -357,9 +380,105 @@ describe("Motor de competición de surf y reglas SaaS", () => {
       ZodRegistroJuradoSchema.safeParse({
         nombreCompleto: "Ana Rojas",
         cargo: "Juez de Panel",
+        tipoDocumento: "E",
+        documento: "81234567",
         email: "ana.juez@puertosurf.local",
         password: "JuezSeguro2026",
       }).success
     ).toBe(true);
+  });
+
+  it("normaliza en MAYÚSCULAS y valida documentos V-, E- y PASAPORTE para jueces y surfistas", () => {
+    expect(aMayusculas("  Valentina Suárez  ")).toBe("VALENTINA SUÁREZ");
+    expect(formatearDocumentoIdentidad("V", "15.949.430")).toBe("V-15949430");
+    expect(formatearDocumentoIdentidad("E", "81234567")).toBe("E-81234567");
+    expect(formatearDocumentoIdentidad("PASAPORTE", "ab123456")).toBe(
+      "P-AB123456"
+    );
+
+    expect(descomponerDocumento("E-84111222")).toEqual({
+      tipo: "E",
+      numero: "84111222",
+    });
+    expect(descomponerDocumento("P-US998877")).toEqual({
+      tipo: "PASAPORTE",
+      numero: "US998877",
+    });
+    expect(normalizarDocumentoLibre("28456789", "V")).toEqual({
+      tipoDocumento: "V",
+      documento: "V-28456789",
+    });
+    expect(esNumeroDocumentoValido("PASAPORTE", "PA908172")).toBe(true);
+    expect(esNumeroDocumentoValido("V", "12")).toBe(false);
+
+    const juradoConPasaporte = ZodPerfilJuradoSchema.safeParse({
+      nombreCompleto: "kai mendoza",
+      tipoDocumento: "PASAPORTE",
+      documento: "us998877",
+      cargo: "juez de prioridad",
+      especialidad: "tabla corta",
+      pais: "estados unidos",
+      publico: true,
+      disponible: true,
+    });
+    expect(juradoConPasaporte.success).toBe(true);
+    if (juradoConPasaporte.success) {
+      expect(juradoConPasaporte.data.nombreCompleto).toBe("KAI MENDOZA");
+      expect(juradoConPasaporte.data.documento).toBe("P-US998877");
+      expect(juradoConPasaporte.data.tipoDocumento).toBe("PASAPORTE");
+    }
+
+    const perfilSurfista = ZodPerfilSurfistaSchema.safeParse({
+      nombre: "andrea",
+      apellido: "delgado",
+      fechaNacimiento: "2003-04-12",
+      genero: "DAMAS",
+      tipoDocumento: "PASAPORTE",
+      documento: "es778899",
+      nacionalidad: "es",
+      procedenciaPais: "españa",
+      procedenciaEstado: "cantabria",
+      procedenciaCiudad: "somo",
+      postura: "GOOFY",
+      disciplinaPrincipal: "longboard",
+    });
+    expect(perfilSurfista.success).toBe(true);
+    if (perfilSurfista.success) {
+      expect(perfilSurfista.data.nombre).toBe("ANDREA");
+      expect(perfilSurfista.data.documento).toBe("P-ES778899");
+      expect(perfilSurfista.data.procedenciaEstado).toBe("CANTABRIA");
+      expect(perfilSurfista.data.disciplinaPrincipal).toBe("LONGBOARD");
+    }
+
+    const registroSurfistaInvalido = ZodRegistroSurfistaSchema.safeParse({
+      nombre: "Diego",
+      apellido: "Márquez",
+      fechaNacimiento: "2005-09-01",
+      genero: "VARONES",
+      tipoDocumento: "V",
+      documento: "123",
+      procedenciaPais: "Venezuela",
+      procedenciaEstado: "Carabobo",
+      email: "diego@puertosurf.local",
+      password: "Surfista2026",
+    });
+    expect(registroSurfistaInvalido.success).toBe(false);
+
+    const part = ZodParticipacionCampeonatoSchema.safeParse({
+      nombreCampeonato: "  Campeonato Puerto Cabello 2026  ",
+      anio: "2026",
+      lugar: "playa quizandal",
+      categoria: "open damas",
+      disciplina: "tabla corta",
+      resultado: "1er lugar",
+    });
+    expect(part.success).toBe(true);
+    if (part.success) {
+      expect(part.data.nombreCampeonato).toBe(
+        "CAMPEONATO PUERTO CABELLO 2026"
+      );
+      expect(part.data.lugar).toBe("PLAYA QUIZANDAL");
+      expect(part.data.resultado).toBe("1ER LUGAR");
+    }
   });
 });

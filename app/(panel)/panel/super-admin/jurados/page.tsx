@@ -45,7 +45,9 @@ export default async function SuperAdminJuradosPage() {
       jurados={juecesDb.map((u) => ({
         usuarioId: u.id,
         fichaId: u.perfilJurado?.id ?? null,
-        nombreCompleto: u.perfilJurado?.nombreCompleto ?? u.nombre,
+        nombreCompleto: u.perfilJurado?.nombreCompleto ?? u.nombre.toUpperCase(),
+        tipoDocumento: u.perfilJurado?.tipoDocumento ?? "V",
+        documento: u.perfilJurado?.documento ?? null,
         email: u.email,
         authProvider: u.authProvider,
         cargo: u.perfilJurado?.cargo ?? "Juez de Competición",

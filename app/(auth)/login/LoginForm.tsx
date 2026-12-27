@@ -3,7 +3,13 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LogIn, Sparkles, Waves } from "lucide-react";
+import {
+  Building2,
+  LogIn,
+  ShieldCheck,
+  Sparkles,
+  Waves,
+} from "lucide-react";
 import { CampoContrasena } from "@/components/ui/CampoContrasena";
 import { useToast } from "@/components/ui/ToastProvider";
 import { BotonGoogleOAuth } from "../_components/BotonGoogleOAuth";
@@ -16,9 +22,36 @@ export interface LoginFormProps {
   modoDemoSugerido?: boolean;
 }
 
+const CUENTAS_PRUEBA = [
+  {
+    usuario: "federacion",
+    clave: "federacion",
+    titulo: "Federación / Club",
+    descripcion:
+      "Crea campeonatos, administra categorías, selecciona surfistas/jurados y transmite heats en vivo.",
+    icono: <Building2 className="size-4 text-ocean" aria-hidden="true" />,
+  },
+  {
+    usuario: "juez",
+    clave: "juez",
+    titulo: "Juez Oficial",
+    descripcion:
+      "Gestiona tu ficha de jurado y puntúa olas en tiempo real únicamente en tus campeonatos asignados.",
+    icono: <ShieldCheck className="size-4 text-ocean" aria-hidden="true" />,
+  },
+  {
+    usuario: "surfista",
+    clave: "surfista",
+    titulo: "Surfista",
+    descripcion:
+      "Configura tu perfil deportivo en mayúsculas, documento, procedencia e historial de campeonatos.",
+    icono: <Waves className="size-4 text-ocean" aria-hidden="true" />,
+  },
+] as const;
+
 /**
  * Formulario de ingreso con identificador (`Correo o usuario`), `<CampoContrasena />`,
- * Google OAuth y tarjeta de acceso rápido Demo (`demo` / `demo`).
+ * Google OAuth y tarjetas explicativas de perfiles de prueba (`federacion`, `juez`, `surfista`).
  */
 export function LoginForm({
   callbackUrl = "/panel",
@@ -40,14 +73,14 @@ export function LoginForm({
 
   const identificadorId = React.useId();
 
-  const rellenarDemo = () => {
-    setIdentificador("demo");
-    setPassword("demo");
+  const rellenarPrueba = (usuario: string, clave: string, titulo: string) => {
+    setIdentificador(usuario);
+    setPassword(clave);
     setErroresCampo({});
     setErrorGeneral(null);
     toast.info(
-      "Credenciales demo cargadas (demo / demo). Pulsa Iniciar sesión para entrar.",
-      "Modo Demo listo"
+      `Credenciales cargadas (${usuario} : ${clave}). Pulsa Iniciar sesión para entrar como ${titulo}.`,
+      "Acceso de prueba listo"
     );
   };
 
@@ -104,7 +137,7 @@ export function LoginForm({
   };
 
   return (
-    <div className="w-full max-w-md space-y-6">
+    <div className="w-full max-w-lg space-y-6">
       <div className="overflow-hidden rounded-2xl border border-foam-dark bg-white shadow-xl">
         <div className="bg-ocean px-6 py-7 text-white sm:px-8">
           <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-sun uppercase">
@@ -115,7 +148,7 @@ export function LoginForm({
             Iniciar sesión
           </h1>
           <p className="mt-1.5 text-sm text-foam-dark">
-            Accede al panel de federación, juez, organizador o modo Demo.
+            Accede a tu panel según tu rol: Federación, Juez, Surfista o Administrador.
           </p>
         </div>
 
@@ -149,7 +182,7 @@ export function LoginForm({
                 value={identificador}
                 onChange={(e) => setIdentificador(e.target.value)}
                 disabled={enviando}
-                placeholder="correo@federacion.org o usuario"
+                placeholder="federacion, juez, surfista o correo"
                 aria-invalid={erroresCampo.identificador ? "true" : undefined}
                 className="w-full rounded-lg border border-foam-dark bg-white px-3.5 py-2.5 text-sm text-ocean placeholder:text-slate-400 focus-visible:border-ocean focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sun/80 disabled:opacity-65"
               />
@@ -205,55 +238,62 @@ export function LoginForm({
           />
 
           <p className="text-center text-xs text-slate-600">
-            ¿Tu federación o club aún no tiene cuenta?{" "}
+            ¿Nuevo en Puerto Surf? Elige tu perfil (Federación, Juez o Surfista) en{" "}
             <Link
               href="/registro"
               className="font-bold text-ocean underline-offset-2 hover:underline"
             >
-              Regístrate gratis
+              Crear cuenta aquí
             </Link>
           </p>
         </div>
       </div>
 
-      {/* Tarjeta de acceso Demo */}
+      {/* Tarjetas de acceso rápido a perfiles de prueba */}
       <section
-        aria-label="Acceso rápido de demostración"
-        className={`rounded-2xl border p-5 shadow-sm ${
+        aria-label="Perfiles de prueba disponibles"
+        className={`space-y-3 rounded-2xl border p-5 shadow-sm ${
           modoDemoSugerido
             ? "border-sun-dark bg-sand ring-2 ring-sun/60"
             : "border-sun-dark/45 bg-sand-light"
         }`}
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 font-display text-sm font-bold text-ocean">
-              <Sparkles className="size-4 text-sun-dark" aria-hidden="true" />
-              <span>Probar Modo Demo (Solo Lectura)</span>
-            </div>
-            <p className="text-xs leading-relaxed text-slate-700">
-              Explora el campeonato de ejemplo exclusivo del entorno Demo con
-              todas las pestañas y PDFs habilitados.
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2 pt-1 font-mono text-xs text-ocean">
-              <span className="rounded-md border border-sun-dark/35 bg-white px-2.5 py-1">
-                Usuario: <strong>demo</strong>
-              </span>
-              <span className="rounded-md border border-sun-dark/35 bg-white px-2.5 py-1">
-                Clave: <strong>demo</strong>
-              </span>
-            </div>
-          </div>
+        <div className="inline-flex items-center gap-1.5 font-display text-sm font-bold text-ocean">
+          <Sparkles className="size-4 text-sun-dark" aria-hidden="true" />
+          <span>Usuarios de prueba (explicación por perfil)</span>
         </div>
 
-        <button
-          type="button"
-          onClick={rellenarDemo}
-          className="boton-tactil mt-4 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-sun px-4 py-2 font-display text-xs font-bold text-ocean-deep shadow-xs hover:bg-sun-dark"
-        >
-          <Sparkles className="size-4" aria-hidden="true" />
-          <span>Rellenar credenciales demo</span>
-        </button>
+        <div className="space-y-2.5">
+          {CUENTAS_PRUEBA.map((c) => (
+            <div
+              key={c.usuario}
+              className="flex flex-col gap-2 rounded-xl border border-sun-dark/30 bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  {c.icono}
+                  <span className="font-display text-xs font-bold text-ocean uppercase">
+                    {c.titulo}
+                  </span>
+                  <span className="rounded bg-foam px-2 py-0.5 font-mono text-[11px] font-bold text-ocean">
+                    {c.usuario} / {c.clave}
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed text-slate-600">
+                  {c.descripcion}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => rellenarPrueba(c.usuario, c.clave, c.titulo)}
+                className="boton-tactil inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-lg bg-sun px-3 py-1.5 text-xs font-bold text-ocean-deep hover:bg-sun-dark"
+              >
+                Usar {c.usuario}
+              </button>
+            </div>
+          ))}
+        </div>
       </section>
     </div>
   );

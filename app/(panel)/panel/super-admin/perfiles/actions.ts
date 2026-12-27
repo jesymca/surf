@@ -41,11 +41,16 @@ export async function crearUsuarioGlobalAction(
       };
     }
 
-    if (datos.rol !== "SUPER_ADMIN" && !datos.clienteId) {
+    if (
+      datos.rol !== "SUPER_ADMIN" &&
+      datos.rol !== "SURFISTA" &&
+      datos.rol !== "JUEZ" &&
+      !datos.clienteId
+    ) {
       return {
         ok: false,
         error:
-          "Los roles distintos a SUPER_ADMIN deben asociarse a una organización cliente.",
+          "Los roles de federación, organizador o lector deben asociarse a una organización cliente.",
       };
     }
 
@@ -199,7 +204,9 @@ export async function editarUsuarioGlobalAction(
         clienteId:
           rolFinal === "SUPER_ADMIN"
             ? null
-            : datos.clienteId || antes.clienteId,
+            : datos.clienteId !== undefined
+              ? datos.clienteId || null
+              : antes.clienteId,
         telefono: datos.telefono?.trim() || null,
         passwordHash: nuevoHash,
         activo: antes.id === admin.id ? true : datos.activo,

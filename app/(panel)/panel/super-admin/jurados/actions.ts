@@ -11,6 +11,7 @@ import {
   notificarCambioJurados,
 } from "@/lib/realtime/bus";
 import { ServicioR2 } from "@/lib/services/ServicioR2";
+import { normalizarDocumentoLibre } from "@/lib/surf/documentos";
 import {
   ZodJuradoAdminSchema,
   formatearErroresZod,
@@ -66,6 +67,7 @@ export async function crearJuradoAdminAction(
 
     const ahora = new Date().toISOString();
     const passwordHash = await bcrypt.hash(d.password, 12);
+    const docNorm = normalizarDocumentoLibre(d.documento, d.tipoDocumento);
 
     const [nuevoUsuario] = await db
       .insert(usuarios)
@@ -92,6 +94,8 @@ export async function crearJuradoAdminAction(
       .values({
         usuarioId: nuevoUsuario.id,
         nombreCompleto: d.nombreCompleto,
+        tipoDocumento: docNorm.tipoDocumento,
+        documento: docNorm.documento,
         cargo: d.cargo,
         especialidad: d.especialidad ?? null,
         certificacion: d.certificacion ?? null,
@@ -194,12 +198,15 @@ export async function editarJuradoAdminAction(
       .where(eq(usuarios.id, usuarioId))
       .returning();
 
+    const docNorm = normalizarDocumentoLibre(d.documento, d.tipoDocumento);
     let fichaDespues;
     if (fichaAntes) {
       const [actualizada] = await db
         .update(perfilesJurado)
         .set({
           nombreCompleto: d.nombreCompleto,
+          tipoDocumento: docNorm.tipoDocumento,
+          documento: docNorm.documento,
           cargo: d.cargo,
           especialidad: d.especialidad ?? null,
           certificacion: d.certificacion ?? null,
@@ -224,6 +231,8 @@ export async function editarJuradoAdminAction(
         .values({
           usuarioId,
           nombreCompleto: d.nombreCompleto,
+          tipoDocumento: docNorm.tipoDocumento,
+          documento: docNorm.documento,
           cargo: d.cargo,
           especialidad: d.especialidad ?? null,
           certificacion: d.certificacion ?? null,

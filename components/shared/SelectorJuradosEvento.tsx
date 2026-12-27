@@ -83,9 +83,12 @@ export function SelectorJuradosEvento({
     return jurados.filter(
       (j) =>
         j.nombreCompleto.toLowerCase().includes(q) ||
+        (j.documento ?? "").toLowerCase().includes(q) ||
         j.cargo.toLowerCase().includes(q) ||
         (j.certificacion ?? "").toLowerCase().includes(q) ||
-        (j.especialidad ?? "").toLowerCase().includes(q)
+        (j.especialidad ?? "").toLowerCase().includes(q) ||
+        j.pais.toLowerCase().includes(q) ||
+        (j.ciudad ?? "").toLowerCase().includes(q)
     );
   }, [jurados, busqueda]);
 
@@ -184,7 +187,7 @@ export function SelectorJuradosEvento({
         />
         <input
           type="search"
-          placeholder="Buscar jurado por nombre, cargo o certificación..."
+          placeholder="Buscar jurado por nombre, apellido, cédula V-/E-/pasaporte o certificación..."
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
           className="w-full rounded-xl border border-foam-dark bg-white py-2 pr-3 pl-9 text-xs text-ocean"
@@ -244,13 +247,20 @@ export function SelectorJuradosEvento({
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-bold text-ocean">
-                        {j.nombreCompleto}
-                      </p>
-                      <p className="truncate text-[11px] font-medium text-ocean-light">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="truncate text-xs font-bold uppercase text-ocean">
+                          {j.nombreCompleto}
+                        </p>
+                        {j.documento ? (
+                          <span className="rounded bg-sand-light px-1.5 py-0.5 font-mono text-[10px] font-bold text-ocean">
+                            {j.documento}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="truncate text-[11px] font-medium uppercase text-ocean-light">
                         {j.cargo}
                       </p>
-                      <p className="truncate text-[11px] text-slate-500">
+                      <p className="truncate text-[11px] uppercase text-slate-500">
                         {[j.certificacion, j.pais].filter(Boolean).join(" · ")}
                       </p>
                     </div>

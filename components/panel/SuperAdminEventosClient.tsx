@@ -79,7 +79,7 @@ export interface SuperEventosDatosDTO {
   }>;
   surfistas: Array<{
     id: string;
-    clienteId: string;
+    clienteId: string | null;
     nombre: string;
     apellido: string;
     genero: "VARONES" | "DAMAS" | "MIXTO";
@@ -377,7 +377,7 @@ export function SuperAdminEventosClient({
   };
 
   const abrirEditarSurfista = (s: SuperEventosDatosDTO["surfistas"][number]) => {
-    setSuClienteId(s.clienteId);
+    setSuClienteId(s.clienteId ?? "");
     setSuNombre(s.nombre);
     setSuApellido(s.apellido);
     setSuGenero(s.genero);
@@ -479,13 +479,13 @@ export function SuperAdminEventosClient({
       const res = await guardarSurfistaGlobalAction({
         surfistaId:
           modalSurfista.modo === "EDITAR" ? modalSurfista.s.id : undefined,
-        clienteId: suClienteId,
+        clienteId: suClienteId || null,
         motivo: suMotivo.trim() || undefined,
         datos: {
-          nombre: suNombre,
-          apellido: suApellido,
+          nombre: suNombre.toUpperCase(),
+          apellido: suApellido.toUpperCase(),
           genero: suGenero,
-          nacionalidad: suNac,
+          nacionalidad: suNac.toUpperCase(),
           clubId: suClubId || null,
           ranking: suRanking ? Number(suRanking) : null,
           activo: true,
@@ -591,7 +591,7 @@ export function SuperAdminEventosClient({
       <div className="flex flex-col gap-4 rounded-2xl border border-foam-dark bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="font-display text-2xl font-bold text-ocean">
-            CRUD Global Deportivo — Super Admin
+            Gestión Deportiva Global — Super Admin
           </h1>
           <p className="text-sm text-slate-600">
             Control absoluto sobre campeonatos, playas, categorías, clubes,
@@ -1886,6 +1886,7 @@ export function SuperAdminEventosClient({
             onChange={(e) => setSuClienteId(e.target.value)}
             className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm"
           >
+            <option value="">Independiente (sin organización)</option>
             {datos.clientes.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.nombre}

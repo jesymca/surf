@@ -14,6 +14,7 @@ import {
   formatearErroresZod,
   type SurfistaInput,
 } from "@/lib/validations";
+import { normalizarDocumentoLibre } from "@/lib/surf/documentos";
 import {
   auditarAccionPanel,
   manejarErrorAccion,
@@ -42,6 +43,7 @@ export async function guardarSurfistaClienteAction(entrada: {
     }
     const d = val.data;
     const ahora = new Date().toISOString();
+    const docNorm = normalizarDocumentoLibre(d.documento, d.tipoDocumento);
 
     if (entrada.surfistaId) {
       const antes = await db.query.surfistas.findFirst({
@@ -50,10 +52,16 @@ export async function guardarSurfistaClienteAction(entrada: {
       if (!antes || antes.deletedAt) {
         return { ok: false, error: "Surfista no encontrado." };
       }
-      assertTenantMatch(
-        user.rol === "SUPER_ADMIN" ? null : user.clienteId,
-        antes.clienteId
-      );
+      if (user.rol !== "SUPER_ADMIN") {
+        if (!antes.clienteId) {
+          return {
+            ok: false,
+            error:
+              "Este surfista pertenece al padrón independiente; puedes inscribirlo a tus campeonatos pero no modificar su ficha base.",
+          };
+        }
+        assertTenantMatch(user.clienteId, antes.clienteId);
+      }
 
       const [despues] = await db
         .update(surfistas)
@@ -62,13 +70,21 @@ export async function guardarSurfistaClienteAction(entrada: {
           apellido: d.apellido,
           fechaNacimiento: d.fechaNacimiento || null,
           genero: d.genero,
+          tipoDocumento: docNorm.tipoDocumento,
+          documento: docNorm.documento,
           nacionalidad: d.nacionalidad,
+          procedenciaPais: d.procedenciaPais,
+          procedenciaEstado: d.procedenciaEstado ?? null,
+          procedenciaCiudad: d.procedenciaCiudad ?? null,
+          postura: d.postura,
+          disciplinaPrincipal: d.disciplinaPrincipal,
+          categoriaHabitual: d.categoriaHabitual ?? null,
           clubId: d.clubId || null,
           fotoUrl: d.fotoUrl || null,
           ranking: d.ranking ?? null,
           email: d.email || null,
           telefono: d.telefono || null,
-          documento: d.documento || null,
+          publico: d.publico,
           activo: d.activo,
           updatedAt: ahora,
         })
@@ -86,6 +102,8 @@ export async function guardarSurfistaClienteAction(entrada: {
         motivo: "Edición de surfista desde padrón de cliente",
       });
 
+      revalidatePath("/surfistas");
+      revalidatePath(`/surfistas/${despues.id}`);
       revalidatePath("/panel/cliente");
       revalidatePath("/panel/cliente/surfistas");
       return {
@@ -102,13 +120,21 @@ export async function guardarSurfistaClienteAction(entrada: {
         apellido: d.apellido,
         fechaNacimiento: d.fechaNacimiento || null,
         genero: d.genero,
+        tipoDocumento: docNorm.tipoDocumento,
+        documento: docNorm.documento,
         nacionalidad: d.nacionalidad,
+        procedenciaPais: d.procedenciaPais,
+        procedenciaEstado: d.procedenciaEstado ?? null,
+        procedenciaCiudad: d.procedenciaCiudad ?? null,
+        postura: d.postura,
+        disciplinaPrincipal: d.disciplinaPrincipal,
+        categoriaHabitual: d.categoriaHabitual ?? null,
         clubId: d.clubId || null,
         fotoUrl: d.fotoUrl || null,
         ranking: d.ranking ?? null,
         email: d.email || null,
         telefono: d.telefono || null,
-        documento: d.documento || null,
+        publico: d.publico,
         activo: d.activo,
         createdAt: ahora,
         updatedAt: ahora,
@@ -153,10 +179,16 @@ export async function eliminarSurfistaClienteAction(
     if (!antes || antes.deletedAt) {
       return { ok: false, error: "Surfista no encontrado." };
     }
-    assertTenantMatch(
-      user.rol === "SUPER_ADMIN" ? null : user.clienteId,
-      antes.clienteId
-    );
+    if (user.rol !== "SUPER_ADMIN") {
+      if (!antes.clienteId) {
+        return {
+          ok: false,
+          error:
+            "Este surfista pertenece al padrón independiente; puedes inscribirlo a tus campeonatos pero no archivar su ficha base.",
+        };
+      }
+      assertTenantMatch(user.clienteId, antes.clienteId);
+    }
 
     const ahora = new Date().toISOString();
     const [despues] = await db
@@ -318,6 +350,7 @@ export async function importarSurfistasCsvAction(entrada: {
       }
 
       const d = validacion.data;
+      const docNormCsv = normalizarDocumentoLibre(d.documento, d.tipoDocumento);
       const [creado] = await db
         .insert(surfistas)
         .values({
@@ -326,12 +359,15 @@ export async function importarSurfistasCsvAction(entrada: {
           apellido: d.apellido,
           fechaNacimiento: d.fechaNacimiento || null,
           genero: d.genero,
+          tipoDocumento: docNormCsv.tipoDocumento,
+          documento: docNormCsv.documento,
           nacionalidad: d.nacionalidad,
+          procedenciaPais: d.procedenciaPais,
           clubId: d.clubId || null,
           ranking: d.ranking ?? null,
           email: d.email || null,
           telefono: d.telefono || null,
-          documento: d.documento || null,
+          publico: true,
           activo: true,
           createdAt: ahora,
           updatedAt: ahora,

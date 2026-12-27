@@ -1,6 +1,6 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -171,8 +171,45 @@ export async function registrarOrganizacionAction(
 }
 
 /**
+ * Registra o ingresa con Google asignando automáticamente el perfil elegido
+ * (`FEDERACION`, `JUEZ` o `SURFISTA`).
+ */
+export async function registrarseConGooglePorTipoAction(
+  formData: FormData
+): Promise<void> {
+  const tipoRaw = String(formData.get("tipo") ?? "FEDERACION")
+    .trim()
+    .toUpperCase();
+  const tipoSeguro =
+    tipoRaw === "JUEZ" || tipoRaw === "SURFISTA" ? tipoRaw : "FEDERACION";
+  const destino =
+    tipoSeguro === "JUEZ"
+      ? "/panel/juez"
+      : tipoSeguro === "SURFISTA"
+        ? "/panel/surfista"
+        : "/panel";
+
+  const cookieStore = await cookies();
+  cookieStore.set("ps_registro_tipo", tipoSeguro, {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 10,
+  });
+
+  await signIn("google", { redirectTo: destino });
+}
+
+/**
  * Registra o ingresa con Google creando la organización en Consulta Gratuita automáticamente.
  */
 export async function registrarseConGoogleAction(): Promise<void> {
+  const cookieStore = await cookies();
+  cookieStore.set("ps_registro_tipo", "FEDERACION", {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 10,
+  });
   await signIn("google", { redirectTo: "/panel" });
 }

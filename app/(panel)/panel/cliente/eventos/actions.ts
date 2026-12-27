@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db/client";
@@ -27,6 +27,7 @@ import {
   type JuradoAsignacionInput,
 } from "@/lib/services/ServicioEventosCompletos";
 import { ServicioR2 } from "@/lib/services/ServicioR2";
+import { aMayusculas } from "@/lib/surf/documentos";
 import {
   ZodEventoSchema,
   formatearErroresZod,
@@ -194,10 +195,12 @@ export async function crearEventoClienteAction(entrada: {
           .insert(surfistas)
           .values({
             clienteId: entrada.clienteId,
-            nombre: p.nombre.trim(),
-            apellido: p.apellido.trim(),
+            nombre: aMayusculas(p.nombre),
+            apellido: aMayusculas(p.apellido),
             genero: p.genero ?? "MIXTO",
             nacionalidad: "VE",
+            procedenciaPais: "VENEZUELA",
+            publico: true,
             activo: true,
             createdAt: ahora,
             updatedAt: ahora,
@@ -718,6 +721,21 @@ export async function inscribirSurfistaClienteAction(entrada: {
     if (!ev) return { ok: false, error: "Campeonato no encontrado." };
     const user = await requirePuedeGestionarEventos(ev.clienteId);
     await requireNotDemo(user);
+
+    const surfistaObj = await db.query.surfistas.findFirst({
+      where: and(
+        eq(surfistas.id, entrada.surfistaId),
+        eq(surfistas.activo, true),
+        isNull(surfistas.deletedAt)
+      ),
+      with: { cliente: { columns: { esDemo: true } } },
+    });
+    if (!surfistaObj || surfistaObj.cliente?.esDemo) {
+      return {
+        ok: false,
+        error: "El surfista seleccionado no está disponible o pertenece al entorno demo.",
+      };
+    }
 
     const [creada] = await db
       .insert(inscripciones)

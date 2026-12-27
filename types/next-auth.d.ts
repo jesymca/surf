@@ -5,6 +5,7 @@ export type RolUsuario =
   | "ADMIN_CLIENTE"
   | "ORGANIZADOR"
   | "JUEZ"
+  | "SURFISTA"
   | "LECTOR"
   | "DEMO";
 

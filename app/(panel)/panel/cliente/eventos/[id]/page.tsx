@@ -6,12 +6,12 @@ import {
   disciplinas,
   inscripciones,
   playas,
-  surfistas,
 } from "@/db/schema";
 import { requireRol } from "@/lib/permissions";
 import { esSuscripcionVigente } from "@/lib/utils";
 import { getEventoParaPanel } from "@/lib/queries/eventos";
 import { listarJuradosParaSelector } from "@/lib/queries/jurados";
+import { buscarSurfistasGlobalesParaSeleccion } from "@/lib/queries/surfistas";
 import { ClienteEventoDetalleClient } from "@/components/panel/ClienteEventoDetalleClient";
 
 export const dynamic = "force-dynamic";
@@ -54,20 +54,7 @@ export default async function ClienteEventoDetallePage({
       orderBy: [asc(categorias.nombre)],
     }),
     db.select().from(disciplinas).orderBy(asc(disciplinas.codigo)),
-    db
-      .select({
-        id: surfistas.id,
-        nombre: surfistas.nombre,
-        apellido: surfistas.apellido,
-      })
-      .from(surfistas)
-      .where(
-        and(
-          eq(surfistas.clienteId, evento.clienteId),
-          isNull(surfistas.deletedAt)
-        )
-      )
-      .orderBy(asc(surfistas.apellido), asc(surfistas.nombre)),
+    buscarSurfistasGlobalesParaSeleccion("", 80),
     db.query.inscripciones.findMany({
       where: eq(inscripciones.eventoId, evento.id),
       with: {
@@ -100,7 +87,9 @@ export default async function ClienteEventoDetallePage({
       disciplinas={disciplinasLista}
       surfistasCliente={surfistasLista.map((s) => ({
         id: s.id,
-        nombreCompleto: `${s.apellido}, ${s.nombre}`,
+        nombreCompleto: s.documento
+          ? `${s.nombreCompleto} (${s.documento})`
+          : s.nombreCompleto,
       }))}
       juradosIniciales={juradosIniciales}
       evento={{

@@ -5,10 +5,11 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import { db } from "@/db/client";
-import { clientes, perfilesJurado, planes, usuarios } from "@/db/schema";
+import { clientes, perfilesJurado, planes, surfistas, usuarios } from "@/db/schema";
 import { authConfig } from "@/lib/auth.config";
 import { notificarCambioJurados } from "@/lib/realtime/bus";
 import { ServicioAuditoria } from "@/lib/services/ServicioAuditoria";
+import { aMayusculas } from "@/lib/surf/documentos";
 import { generarSlug } from "@/lib/utils";
 import { ZodLoginSchema } from "@/lib/validations";
 
@@ -102,9 +103,15 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
           return null;
         }
 
-        // Control de bloqueo temporal tras 5 intentos fallidos (nunca bloquea el usuario DEMO)
+        const esCuentaPrueba =
+          usuario.rol === "DEMO" ||
+          ["demo", "federacion", "juez", "surfista"].includes(
+            (usuario.username ?? "").toLowerCase()
+          );
+
+        // Control de bloqueo temporal tras 5 intentos fallidos (excluye cuentas de demostración/prueba)
         if (
-          usuario.rol !== "DEMO" &&
+          !esCuentaPrueba &&
           usuario.bloqueadoHasta &&
           new Date(usuario.bloqueadoHasta).getTime() > Date.now()
         ) {
@@ -132,7 +139,7 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
         );
 
         if (!passwordValido) {
-          if (usuario.rol !== "DEMO") {
+          if (!esCuentaPrueba) {
             const nuevosIntentos = (usuario.intentosFallidos ?? 0) + 1;
             const bloqueadoHasta =
               nuevosIntentos >= MAX_INTENTOS_FALLIDOS
@@ -288,12 +295,13 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
       }
 
       if (tipoRegistro === "JUEZ") {
+        const nombreMayus = aMayusculas(nombreVisible);
         const [nuevoJuez] = await db
           .insert(usuarios)
           .values({
             email: emailGoogle,
             passwordHash: "OAUTH_GOOGLE_SIN_CLAVE",
-            nombre: nombreVisible,
+            nombre: nombreMayus,
             rol: "JUEZ",
             clienteId: null,
             avatarUrl: user.image ?? null,
@@ -309,8 +317,9 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
           .insert(perfilesJurado)
           .values({
             usuarioId: nuevoJuez.id,
-            nombreCompleto: nombreVisible,
-            cargo: "Juez de Competición",
+            nombreCompleto: nombreMayus,
+            tipoDocumento: "V",
+            cargo: "JUEZ DE COMPETICIÓN",
             pais: "VE",
             fotoUrl: user.image ?? null,
             publico: true,
@@ -335,6 +344,67 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
 
         notificarCambioJurados("NUEVO_JUEZ_REGISTRADO", {
           usuarioId: nuevoJuez.id,
+        });
+
+        return true;
+      }
+
+      if (tipoRegistro === "SURFISTA") {
+        const partes = aMayusculas(nombreVisible).split(/\s+/).filter(Boolean);
+        const nombreAtleta = partes[0] || "SURFISTA";
+        const apellidoAtleta =
+          partes.slice(1).join(" ") || "PUERTO SURF";
+
+        const [nuevoSurfistaUsr] = await db
+          .insert(usuarios)
+          .values({
+            email: emailGoogle,
+            passwordHash: "OAUTH_GOOGLE_SIN_CLAVE",
+            nombre: `${nombreAtleta} ${apellidoAtleta}`,
+            rol: "SURFISTA",
+            clienteId: null,
+            avatarUrl: user.image ?? null,
+            authProvider: "google",
+            activo: true,
+            passwordDebeCambiar: false,
+            tokenVersion: 1,
+            ultimoLoginAt: ahora,
+          })
+          .returning();
+
+        const [fichaSurfista] = await db
+          .insert(surfistas)
+          .values({
+            usuarioId: nuevoSurfistaUsr.id,
+            clienteId: null,
+            nombre: nombreAtleta,
+            apellido: apellidoAtleta,
+            genero: "MIXTO",
+            tipoDocumento: "V",
+            nacionalidad: "VE",
+            procedenciaPais: "VENEZUELA",
+            postura: "REGULAR",
+            disciplinaPrincipal: "TABLA CORTA",
+            fotoUrl: user.image ?? null,
+            email: emailGoogle,
+            publico: true,
+            activo: true,
+            createdAt: ahora,
+            updatedAt: ahora,
+          })
+          .returning();
+
+        await auditarAuthSeguro({
+          usuarioId: nuevoSurfistaUsr.id,
+          usuarioNombre: nuevoSurfistaUsr.nombre,
+          usuarioEmail: nuevoSurfistaUsr.email,
+          usuarioRol: nuevoSurfistaUsr.rol,
+          clienteId: null,
+          accion: "REGISTRO_SURFISTA_GOOGLE",
+          entidad: "surfistas",
+          entidadId: fichaSurfista.id,
+          datosDespues: { usuario: nuevoSurfistaUsr, surfista: fichaSurfista },
+          detalles: { proveedor: "google" },
         });
 
         return true;

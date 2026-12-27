@@ -2,12 +2,14 @@ import Link from "next/link";
 import { desc, isNull, sql } from "drizzle-orm";
 import {
   Activity,
+  Award,
   Building2,
   CheckCircle2,
   Clock,
   CreditCard,
   FileSearch,
   Settings,
+  ShieldCheck,
   Trophy,
   UserCog,
   Waves,
@@ -106,7 +108,7 @@ export default async function SuperAdminDashboardPage() {
           </h1>
           <p className="text-sm text-foam-dark">
             Supervisión integral multi-federación, aprobación de temporadas,
-            configuración comercial, CRUD total y bitácora de auditoría.
+            configuración comercial, administración total y bitácora de auditoría.
           </p>
         </div>
 
@@ -239,12 +241,24 @@ export default async function SuperAdminDashboardPage() {
             <AccesoDirecto
               href="/panel/super-admin/perfiles"
               titulo="Usuarios"
-              descripcion="CRUD completo de roles, claves y bloqueos"
+              descripcion="Gestión completa de roles, claves y bloqueos"
               icono={<UserCog className="size-5" />}
             />
             <AccesoDirecto
+              href="/panel/super-admin/jurados"
+              titulo="Jurados y R2"
+              descripcion="Fichas profesionales, documentos y fotos R2 de jueces"
+              icono={<ShieldCheck className="size-5" />}
+            />
+            <AccesoDirecto
+              href="/panel/super-admin/surfistas"
+              titulo="Surfistas y Campeonatos"
+              descripcion="Perfiles de atletas en mayúsculas y catálogo compartido"
+              icono={<Award className="size-5" />}
+            />
+            <AccesoDirecto
               href="/panel/super-admin/eventos"
-              titulo="Eventos CRUD"
+              titulo="Eventos y Competencias"
               descripcion="Eventos, playas, categorías, surfistas, heats y puntajes"
               icono={<Waves className="size-5" />}
             />

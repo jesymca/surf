@@ -11,7 +11,13 @@ import {
   eventosTransmisiones,
   eventoJurados,
 } from "./eventos";
-import { clubes, surfistas, inscripciones } from "./surfistas";
+import {
+  clubes,
+  surfistas,
+  inscripciones,
+  catalogoCampeonatos,
+  surfistaParticipaciones,
+} from "./surfistas";
 import {
   series,
   seriesInscripciones,
@@ -31,6 +37,10 @@ export const usuariosRelations = relations(usuarios, ({ one, many }) => ({
   perfilJurado: one(perfilesJurado, {
     fields: [usuarios.id],
     references: [perfilesJurado.usuarioId],
+  }),
+  perfilSurfista: one(surfistas, {
+    fields: [usuarios.id],
+    references: [surfistas.usuarioId],
   }),
   eventosComoJurado: many(eventoJurados),
 }));
@@ -125,6 +135,10 @@ export const eventosCategoriasRelations = relations(
 );
 
 export const surfistasRelations = relations(surfistas, ({ one, many }) => ({
+  usuario: one(usuarios, {
+    fields: [surfistas.usuarioId],
+    references: [usuarios.id],
+  }),
   cliente: one(clientes, {
     fields: [surfistas.clienteId],
     references: [clientes.id],
@@ -134,7 +148,37 @@ export const surfistasRelations = relations(surfistas, ({ one, many }) => ({
     references: [clubes.id],
   }),
   inscripciones: many(inscripciones),
+  participaciones: many(surfistaParticipaciones),
 }));
+
+export const catalogoCampeonatosRelations = relations(
+  catalogoCampeonatos,
+  ({ one, many }) => ({
+    creadoPor: one(usuarios, {
+      fields: [catalogoCampeonatos.creadoPorUsuarioId],
+      references: [usuarios.id],
+    }),
+    participaciones: many(surfistaParticipaciones),
+  })
+);
+
+export const surfistaParticipacionesRelations = relations(
+  surfistaParticipaciones,
+  ({ one }) => ({
+    surfista: one(surfistas, {
+      fields: [surfistaParticipaciones.surfistaId],
+      references: [surfistas.id],
+    }),
+    catalogoCampeonato: one(catalogoCampeonatos, {
+      fields: [surfistaParticipaciones.catalogoCampeonatoId],
+      references: [catalogoCampeonatos.id],
+    }),
+    eventoOficial: one(eventos, {
+      fields: [surfistaParticipaciones.eventoOficialId],
+      references: [eventos.id],
+    }),
+  })
+);
 
 export const clubesRelations = relations(clubes, ({ one, many }) => ({
   cliente: one(clientes, {

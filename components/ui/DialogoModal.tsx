@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Tamaños disponibles para el contenedor del diálogo modal. */
-export type TamanoDialogo = "md" | "lg" | "xl";
+export type TamanoDialogo = "md" | "lg" | "xl" | "2xl";
 
 /** Propiedades del modal base accesible reutilizable. */
 export interface DialogoModalProps {
@@ -22,8 +22,9 @@ export interface DialogoModalProps {
 
 const CLASES_TAMANO: Record<TamanoDialogo, string> = {
   md: "max-w-lg",
-  lg: "max-w-2xl",
-  xl: "max-w-4xl",
+  lg: "max-w-3xl",
+  xl: "max-w-5xl",
+  "2xl": "max-w-6xl 2xl:max-w-[1280px]",
 };
 
 /**
@@ -123,21 +124,21 @@ export function DialogoModal({
         aria-labelledby={tituloId}
         aria-describedby={descripcion ? descripcionId : undefined}
         className={cn(
-          "modal-dialogo flex max-h-[90vh] w-full flex-col p-0 overflow-hidden",
+          "modal-dialogo flex max-h-[92vh] w-full flex-col overflow-hidden p-0",
           CLASES_TAMANO[tamano],
           className
         )}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-foam-dark bg-ocean px-6 py-4 text-white">
+        <div className="flex items-start justify-between gap-3 border-b border-foam-dark bg-ocean px-4 py-3.5 text-white sm:gap-4 sm:px-6 sm:py-4">
           <div className="min-w-0 space-y-1">
             <h2
               id={tituloId}
-              className="font-display text-lg font-bold tracking-tight text-white"
+              className="font-display text-base font-bold tracking-tight text-white sm:text-lg lg:text-xl"
             >
               {titulo}
             </h2>
             {descripcion ? (
-              <p id={descripcionId} className="text-sm text-foam-dark">
+              <p id={descripcionId} className="text-xs text-foam-dark sm:text-sm">
                 {descripcion}
               </p>
             ) : null}
@@ -154,7 +155,9 @@ export function DialogoModal({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 lg:px-7">
+          {children}
+        </div>
 
         {pie ? (
           <div className="border-t border-foam-dark bg-foam/60 px-6 py-4">

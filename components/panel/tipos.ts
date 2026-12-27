@@ -123,7 +123,8 @@ export const ETIQUETAS_ROL: Record<RolUsuario, string> = {
   SUPER_ADMIN: "Super Administrador",
   ADMIN_CLIENTE: "Administrador Federación",
   ORGANIZADOR: "Organizador Deportivo",
-  JUEZ: "Juez de Playa",
+  JUEZ: "Juez Oficial",
+  SURFISTA: "Surfista",
   LECTOR: "Lector (Consulta)",
   DEMO: "Demo (Solo Lectura)",
 };

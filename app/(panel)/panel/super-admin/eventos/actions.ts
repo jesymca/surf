@@ -25,6 +25,7 @@ import {
   sincronizarTransmisionesEvento,
 } from "@/lib/services/ServicioEventosCompletos";
 import { consolidarPodioCategoria } from "@/lib/surf/podio";
+import { normalizarDocumentoLibre } from "@/lib/surf/documentos";
 import { COLORES_LYCRA, recalcularPuntajesHeat } from "@/lib/surf/puntajes";
 import {
   ZodEventoSchema,
@@ -689,7 +690,7 @@ export async function eliminarClubGlobalAction(
 
 export async function guardarSurfistaGlobalAction(entrada: {
   surfistaId?: string;
-  clienteId: string;
+  clienteId?: string | null;
   motivo?: string;
   datos: SurfistaInput;
 }): Promise<ResultadoAccion> {
@@ -701,27 +702,75 @@ export async function guardarSurfistaGlobalAction(entrada: {
     }
     const d = val.data;
     const ahora = new Date().toISOString();
+    const clienteLimpio = entrada.clienteId?.trim() || null;
 
     if (entrada.surfistaId) {
       const antes = await db.query.surfistas.findFirst({
         where: eq(surfistas.id, entrada.surfistaId),
       });
       if (!antes) return { ok: false, error: "Surfista no encontrado." };
+      const docNorm =
+        entrada.datos.documento !== undefined ||
+        entrada.datos.tipoDocumento !== undefined
+          ? normalizarDocumentoLibre(
+              d.documento,
+              entrada.datos.tipoDocumento ?? antes.tipoDocumento
+            )
+          : {
+              tipoDocumento: antes.tipoDocumento,
+              documento: antes.documento,
+            };
+
       const [despues] = await db
         .update(surfistas)
         .set({
-          clienteId: entrada.clienteId,
+          clienteId: clienteLimpio,
           nombre: d.nombre,
           apellido: d.apellido,
-          fechaNacimiento: d.fechaNacimiento || null,
+          fechaNacimiento:
+            entrada.datos.fechaNacimiento !== undefined
+              ? d.fechaNacimiento || null
+              : antes.fechaNacimiento,
           genero: d.genero,
+          tipoDocumento: docNorm.tipoDocumento,
+          documento: docNorm.documento,
           nacionalidad: d.nacionalidad,
+          procedenciaPais:
+            entrada.datos.procedenciaPais !== undefined
+              ? d.procedenciaPais
+              : antes.procedenciaPais,
+          procedenciaEstado:
+            entrada.datos.procedenciaEstado !== undefined
+              ? d.procedenciaEstado ?? null
+              : antes.procedenciaEstado,
+          procedenciaCiudad:
+            entrada.datos.procedenciaCiudad !== undefined
+              ? d.procedenciaCiudad ?? null
+              : antes.procedenciaCiudad,
+          postura:
+            entrada.datos.postura !== undefined ? d.postura : antes.postura,
+          disciplinaPrincipal:
+            entrada.datos.disciplinaPrincipal !== undefined
+              ? d.disciplinaPrincipal
+              : antes.disciplinaPrincipal,
+          categoriaHabitual:
+            entrada.datos.categoriaHabitual !== undefined
+              ? d.categoriaHabitual ?? null
+              : antes.categoriaHabitual,
           clubId: d.clubId || null,
-          fotoUrl: d.fotoUrl || null,
+          fotoUrl:
+            entrada.datos.fotoUrl !== undefined
+              ? d.fotoUrl || null
+              : antes.fotoUrl,
           ranking: d.ranking ?? null,
-          email: d.email || null,
-          telefono: d.telefono || null,
-          documento: d.documento || null,
+          email:
+            entrada.datos.email !== undefined ? d.email || null : antes.email,
+          telefono:
+            entrada.datos.telefono !== undefined
+              ? d.telefono || null
+              : antes.telefono,
+          publico:
+            entrada.datos.publico !== undefined ? d.publico : antes.publico,
           activo: d.activo,
           updatedAt: ahora,
         })
@@ -739,27 +788,38 @@ export async function guardarSurfistaGlobalAction(entrada: {
         motivo: entrada.motivo || "Edición de surfista desde Super Admin",
       });
       revalidarTodoEventos();
+      revalidatePath("/surfistas");
+      revalidatePath(`/surfistas/${despues.id}`);
       return {
         ok: true,
         mensaje: `Surfista "${despues.nombre} ${despues.apellido}" actualizado.`,
       };
     }
 
+    const docNorm = normalizarDocumentoLibre(d.documento, d.tipoDocumento);
     const [creado] = await db
       .insert(surfistas)
       .values({
-        clienteId: entrada.clienteId,
+        clienteId: clienteLimpio,
         nombre: d.nombre,
         apellido: d.apellido,
         fechaNacimiento: d.fechaNacimiento || null,
         genero: d.genero,
+        tipoDocumento: docNorm.tipoDocumento,
+        documento: docNorm.documento,
         nacionalidad: d.nacionalidad,
+        procedenciaPais: d.procedenciaPais,
+        procedenciaEstado: d.procedenciaEstado ?? null,
+        procedenciaCiudad: d.procedenciaCiudad ?? null,
+        postura: d.postura,
+        disciplinaPrincipal: d.disciplinaPrincipal,
+        categoriaHabitual: d.categoriaHabitual ?? null,
         clubId: d.clubId || null,
         fotoUrl: d.fotoUrl || null,
         ranking: d.ranking ?? null,
         email: d.email || null,
         telefono: d.telefono || null,
-        documento: d.documento || null,
+        publico: d.publico,
         activo: d.activo,
         createdAt: ahora,
         updatedAt: ahora,
@@ -778,6 +838,7 @@ export async function guardarSurfistaGlobalAction(entrada: {
     });
 
     revalidarTodoEventos();
+    revalidatePath("/surfistas");
     return {
       ok: true,
       mensaje: `Surfista "${creado.nombre} ${creado.apellido}" registrado.`,

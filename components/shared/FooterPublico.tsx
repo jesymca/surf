@@ -54,6 +54,14 @@ export function FooterPublico() {
               </li>
               <li>
                 <Link
+                  href="/surfistas"
+                  className="text-foam-dark transition-colors hover:text-white"
+                >
+                  Directorio de surfistas
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/jurado"
                   className="text-foam-dark transition-colors hover:text-white"
                 >

@@ -30,10 +30,15 @@ import { BadgeEstado } from "@/components/ui/BadgeEstado";
 import { CampoContrasena } from "@/components/ui/CampoContrasena";
 import { useConfirmar } from "@/components/ui/ModalConfirmacion";
 import { useToast } from "@/components/ui/ToastProvider";
+import { CampoDocumentoIdentidad } from "@/components/shared/CampoDocumentoIdentidad";
 import {
   FormularioFichaJurado,
   type FichaJuradoEditableDTO,
 } from "@/components/shared/FormularioFichaJurado";
+import {
+  formatearDocumentoIdentidad,
+  type TipoDocumentoIdentidad,
+} from "@/lib/surf/documentos";
 import { cn } from "@/lib/utils";
 import { LycraChip, formatearFechaSinDesfase } from "./LycraChip";
 
@@ -136,7 +141,10 @@ export function JuradoEventoPortalClient({
 
   // Estado registro juez
   const [regNombre, setRegNombre] = React.useState("");
-  const [regCargo, setRegCargo] = React.useState("Juez de Panel");
+  const [regTipoDoc, setRegTipoDoc] =
+    React.useState<TipoDocumentoIdentidad>("V");
+  const [regNumDoc, setRegNumDoc] = React.useState("");
+  const [regCargo, setRegCargo] = React.useState("JUEZ DE PANEL");
   const [regEspecialidad, setRegEspecialidad] = React.useState("");
   const [regCertificacion, setRegCertificacion] = React.useState("");
   const [regExperiencia, setRegExperiencia] = React.useState("");
@@ -320,13 +328,18 @@ export function JuradoEventoPortalClient({
     setRegistrando(true);
     try {
       const fd = new FormData();
-      fd.append("nombreCompleto", regNombre);
-      fd.append("cargo", regCargo);
-      fd.append("especialidad", regEspecialidad);
-      fd.append("certificacion", regCertificacion);
+      fd.append("nombreCompleto", regNombre.toUpperCase());
+      fd.append("tipoDocumento", regTipoDoc);
+      fd.append(
+        "documento",
+        formatearDocumentoIdentidad(regTipoDoc, regNumDoc) ?? ""
+      );
+      fd.append("cargo", regCargo.toUpperCase());
+      fd.append("especialidad", regEspecialidad.toUpperCase());
+      fd.append("certificacion", regCertificacion.toUpperCase());
       fd.append("experienciaAnos", regExperiencia);
-      fd.append("pais", regPais);
-      fd.append("ciudad", regCiudad);
+      fd.append("pais", regPais.toUpperCase());
+      fd.append("ciudad", regCiudad.toUpperCase());
       fd.append("telefono", regTelefono);
       fd.append("biografia", regBio);
       fd.append("email", regEmail);
@@ -670,6 +683,16 @@ export function JuradoEventoPortalClient({
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <CampoDocumentoIdentidad
+                      idPrefijo="evt-juez-doc"
+                      tipo={regTipoDoc}
+                      numero={regNumDoc}
+                      alCambiarTipo={setRegTipoDoc}
+                      alCambiarNumero={setRegNumDoc}
+                    />
+                  </div>
+
                   <div className="space-y-1">
                     <label className="block text-xs font-bold text-ocean">
                       Nombre completo <span className="text-coral">*</span>
@@ -678,8 +701,8 @@ export function JuradoEventoPortalClient({
                       type="text"
                       required
                       value={regNombre}
-                      onChange={(e) => setRegNombre(e.target.value)}
-                      className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm text-ocean"
+                      onChange={(e) => setRegNombre(e.target.value.toUpperCase())}
+                      className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm uppercase text-ocean"
                     />
                   </div>
 
@@ -691,9 +714,9 @@ export function JuradoEventoPortalClient({
                       type="text"
                       required
                       value={regCargo}
-                      onChange={(e) => setRegCargo(e.target.value)}
+                      onChange={(e) => setRegCargo(e.target.value.toUpperCase())}
                       placeholder="Ej. Juez de Ola / Head Judge"
-                      className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm text-ocean"
+                      className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm uppercase text-ocean"
                     />
                   </div>
 

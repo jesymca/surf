@@ -21,16 +21,24 @@ import {
   editarJuradoAdminAction,
   eliminarORestaurarJuradoAdminAction,
 } from "@/app/(panel)/panel/super-admin/jurados/actions";
+import { CampoDocumentoIdentidad } from "@/components/shared/CampoDocumentoIdentidad";
 import { BadgeEstado } from "@/components/ui/BadgeEstado";
 import { CampoContrasena } from "@/components/ui/CampoContrasena";
 import { DialogoModal } from "@/components/ui/DialogoModal";
 import { useConfirmar } from "@/components/ui/ModalConfirmacion";
 import { useToast } from "@/components/ui/ToastProvider";
+import {
+  descomponerDocumento,
+  formatearDocumentoIdentidad,
+  type TipoDocumentoIdentidad,
+} from "@/lib/surf/documentos";
 
 export interface JuradoAdminDTO {
   usuarioId: string;
   fichaId: string | null;
   nombreCompleto: string;
+  tipoDocumento: "V" | "E" | "PASAPORTE";
+  documento: string | null;
   email: string;
   authProvider: "credentials" | "google";
   cargo: string;
@@ -85,9 +93,12 @@ export function SuperAdminJuradosClient({
 
   // Campos formulario
   const [nombreCompleto, setNombreCompleto] = React.useState("");
+  const [tipoDocumento, setTipoDocumento] =
+    React.useState<TipoDocumentoIdentidad>("V");
+  const [numeroDocumento, setNumeroDocumento] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
-  const [cargo, setCargo] = React.useState("Juez de Panel");
+  const [cargo, setCargo] = React.useState("JUEZ DE PANEL");
   const [especialidad, setEspecialidad] = React.useState("");
   const [certificacion, setCertificacion] = React.useState("");
   const [experienciaAnos, setExperienciaAnos] = React.useState("");
@@ -120,6 +131,7 @@ export function SuperAdminJuradosClient({
       if (!q) return true;
       return (
         j.nombreCompleto.toLowerCase().includes(q) ||
+        (j.documento ?? "").toLowerCase().includes(q) ||
         j.email.toLowerCase().includes(q) ||
         j.cargo.toLowerCase().includes(q) ||
         (j.certificacion ?? "").toLowerCase().includes(q)
@@ -129,9 +141,11 @@ export function SuperAdminJuradosClient({
 
   const abrirCrear = () => {
     setNombreCompleto("");
+    setTipoDocumento("V");
+    setNumeroDocumento("");
     setEmail("");
     setPassword("");
-    setCargo("Juez de Panel");
+    setCargo("JUEZ DE PANEL");
     setEspecialidad("");
     setCertificacion("");
     setExperienciaAnos("");
@@ -150,7 +164,10 @@ export function SuperAdminJuradosClient({
   };
 
   const abrirEditar = (j: JuradoAdminDTO) => {
+    const doc = descomponerDocumento(j.documento);
     setNombreCompleto(j.nombreCompleto);
+    setTipoDocumento(j.tipoDocumento ?? doc.tipo);
+    setNumeroDocumento(doc.numero);
     setEmail(j.email);
     setPassword("");
     setCargo(j.cargo);
@@ -226,15 +243,17 @@ export function SuperAdminJuradosClient({
     setGuardando(true);
     try {
       const payload = {
-        nombreCompleto,
+        nombreCompleto: nombreCompleto.toUpperCase(),
+        tipoDocumento,
+        documento: formatearDocumentoIdentidad(tipoDocumento, numeroDocumento),
         email,
         password,
-        cargo,
-        especialidad: especialidad.trim() || null,
-        certificacion: certificacion.trim() || null,
+        cargo: cargo.toUpperCase(),
+        especialidad: especialidad.trim().toUpperCase() || null,
+        certificacion: certificacion.trim().toUpperCase() || null,
         experienciaAnos: experienciaAnos.trim() ? Number(experienciaAnos) : null,
-        pais,
-        ciudad: ciudad.trim() || null,
+        pais: pais.toUpperCase(),
+        ciudad: ciudad.trim().toUpperCase() || null,
         telefono: telefono.trim() || null,
         biografia: biografia.trim() || null,
         fotoUrl,
@@ -293,7 +312,7 @@ export function SuperAdminJuradosClient({
       <div className="flex flex-col gap-4 rounded-2xl border border-foam-dark bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="font-display text-2xl font-bold text-ocean">
-            CRUD Global de Jurados y Fotos R2
+            Gestión Global de Jurados y Fotos R2
           </h1>
           <p className="text-sm text-slate-600">
             Administra credenciales, cargos, certificaciones, fotografías en R2 y
@@ -329,7 +348,7 @@ export function SuperAdminJuradosClient({
           />
           <input
             type="search"
-            placeholder="Buscar jurado por nombre, correo, cargo o certificación..."
+            placeholder="Buscar jurado por nombre, cédula V-/E-/pasaporte, correo, cargo..."
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             className="w-full rounded-xl border border-foam-dark bg-white py-2 pr-3 pl-9 text-sm text-ocean"
@@ -397,9 +416,9 @@ export function SuperAdminJuradosClient({
                     </td>
 
                     <td data-label="Cargo" className="px-4 py-3.5 text-xs">
-                      <p className="font-bold text-ocean">{j.cargo}</p>
-                      <p className="text-slate-500">
-                        {[j.certificacion, j.pais, j.ciudad]
+                      <p className="font-bold uppercase text-ocean">{j.cargo}</p>
+                      <p className="text-slate-500 uppercase">
+                        {[j.documento, j.certificacion, j.pais, j.ciudad]
                           .filter(Boolean)
                           .join(" · ")}
                       </p>
@@ -555,6 +574,15 @@ export function SuperAdminJuradosClient({
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <CampoDocumentoIdentidad
+                idPrefijo="admin-juez-doc"
+                tipo={tipoDocumento}
+                numero={numeroDocumento}
+                alCambiarTipo={setTipoDocumento}
+                alCambiarNumero={setNumeroDocumento}
+              />
+            </div>
             <div className="space-y-1">
               <label className="block text-xs font-bold text-ocean">
                 Nombre completo *
@@ -563,8 +591,8 @@ export function SuperAdminJuradosClient({
                 type="text"
                 required
                 value={nombreCompleto}
-                onChange={(e) => setNombreCompleto(e.target.value)}
-                className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm"
+                onChange={(e) => setNombreCompleto(e.target.value.toUpperCase())}
+                className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm uppercase"
               />
             </div>
             <div className="space-y-1">

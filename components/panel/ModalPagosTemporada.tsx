@@ -283,7 +283,7 @@ export function ModalPagosTemporada({
     <DialogoModal
       abierto={abierto}
       alCerrar={manejarCerrar}
-      tamano="xl"
+      tamano="2xl"
       titulo="Activar temporada · Reportar pago"
       descripcion="Elige tu temporada, realiza la transferencia en Pago Móvil (Venezuela) o USDT (ERC-20) y registra tu comprobante para activar la licencia desde la fecha exacta de aprobación."
     >
@@ -504,27 +504,27 @@ export function ModalPagosTemporada({
             2. Realiza tu pago en una de las 2 cuentas oficiales
           </h3>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-6">
             {/* Tarjeta 1: Pago Móvil (solo Venezuela) */}
             <div
               className={cn(
-                "flex flex-col justify-between rounded-2xl border-2 bg-white p-4 transition-all",
+                "flex min-w-0 flex-col justify-between rounded-2xl border-2 bg-white p-4 transition-all sm:p-5",
                 metodoPago === "PAGO_MOVIL"
                   ? "border-ocean shadow-sm"
                   : "border-foam-dark"
               )}
             >
               <div className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
                     <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-ocean text-sun">
                       <Banknote className="size-5" aria-hidden="true" />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <h4 className="font-display text-base font-bold text-ocean">
                         Opción 1 — Pago Móvil
                       </h4>
-                      <p className="text-xs font-medium text-slate-600">
+                      <p className="truncate text-xs font-medium text-slate-600">
                         {config.pagoMovilTitular}
                       </p>
                     </div>
@@ -533,7 +533,7 @@ export function ModalPagosTemporada({
                     type="button"
                     onClick={() => setMetodoPago("PAGO_MOVIL")}
                     className={cn(
-                      "rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors",
+                      "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors",
                       metodoPago === "PAGO_MOVIL"
                         ? "bg-ocean text-sun"
                         : "bg-foam text-ocean hover:bg-foam-dark"
@@ -622,23 +622,23 @@ export function ModalPagosTemporada({
             {/* Tarjeta 2: USDT Internacional (ERC-20) */}
             <div
               className={cn(
-                "flex flex-col justify-between rounded-2xl border-2 bg-white p-4 transition-all",
+                "flex min-w-0 flex-col justify-between rounded-2xl border-2 bg-white p-4 transition-all sm:p-5",
                 metodoPago === "USDT_ERC20"
                   ? "border-ocean shadow-sm"
                   : "border-foam-dark"
               )}
             >
               <div className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
                     <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-ocean-light text-sun">
                       <Coins className="size-5" aria-hidden="true" />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <h4 className="font-display text-base font-bold text-ocean">
                         Opción 2 — USDT Internacional
                       </h4>
-                      <p className="text-xs font-medium text-slate-600">
+                      <p className="truncate text-xs font-medium text-slate-600">
                         Transferencia internacional estable
                       </p>
                     </div>
@@ -647,7 +647,7 @@ export function ModalPagosTemporada({
                     type="button"
                     onClick={() => setMetodoPago("USDT_ERC20")}
                     className={cn(
-                      "rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors",
+                      "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors",
                       metodoPago === "USDT_ERC20"
                         ? "bg-ocean text-sun"
                         : "bg-foam text-ocean hover:bg-foam-dark"
@@ -724,7 +724,7 @@ export function ModalPagosTemporada({
           </div>
 
           <form onSubmit={manejarEnvio} className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-5">
               <div className="space-y-1.5">
                 <label
                   htmlFor="pago-metodo"

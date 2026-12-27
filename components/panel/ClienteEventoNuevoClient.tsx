@@ -17,6 +17,7 @@ import {
   crearEventoClienteAction,
   crearPlayaClienteAction,
 } from "@/app/(panel)/panel/cliente/eventos/actions";
+import { BuscadorSurfistasGlobal } from "@/components/shared/BuscadorSurfistasGlobal";
 import { GestorFlyerR2 } from "@/components/shared/GestorFlyerR2";
 import {
   GestorTransmisionesLive,
@@ -250,20 +251,27 @@ export function ClienteEventoNuevoClient({
     }
   };
 
-  const agregarParticipanteExistente = () => {
+  const agregarParticipanteExistente = (surfista?: {
+    id: string;
+    nombreCompleto: string;
+    documento?: string | null;
+  }) => {
     const catObjetivo = partCatId || catsSeleccionadas[0] || "";
-    if (!partSurfistaId || !catObjetivo) {
+    const idObjetivo = surfista?.id ?? partSurfistaId;
+    if (!idObjetivo || !catObjetivo) {
       toast.error("Selecciona un surfista y una categoría para inscribirlo.");
       return;
     }
-    const found = surfistasIniciales.find((s) => s.id === partSurfistaId);
+    const found = surfista ?? surfistasIniciales.find((s) => s.id === idObjetivo);
     if (!found) return;
     setParticipantes((prev) => [
       ...prev,
       {
         idTemp: crypto.randomUUID(),
         surfistaId: found.id,
-        nombreVisible: found.nombreCompleto,
+        nombreVisible: surfista?.documento
+          ? `${found.nombreCompleto} (${surfista.documento})`
+          : found.nombreCompleto,
         categoriaId: catObjetivo,
         dorsal: partDorsal.trim(),
         seed: partSeed.trim(),
@@ -702,8 +710,16 @@ export function ClienteEventoNuevoClient({
               className="rounded-lg border border-foam-dark px-2.5 py-2 text-xs sm:col-span-2"
             />
 
+            <div className="sm:col-span-12">
+              <BuscadorSurfistasGlobal
+                etiqueta="Seleccionar surfista registrado en tiempo real (todas las federaciones y atletas)"
+                textoAccion="+ Inscribir al evento"
+                alSeleccionar={(s) => agregarParticipanteExistente(s)}
+              />
+            </div>
+
             {surfistasIniciales.length > 0 ? (
-              <div className="flex gap-2 sm:col-span-5">
+              <div className="flex gap-2 sm:col-span-12">
                 <select
                   aria-label="Surfista existente"
                   value={partSurfistaId}
@@ -718,10 +734,10 @@ export function ClienteEventoNuevoClient({
                 </select>
                 <button
                   type="button"
-                  onClick={agregarParticipanteExistente}
+                  onClick={() => agregarParticipanteExistente()}
                   className="rounded-lg bg-sun px-3 py-2 text-xs font-bold text-ocean-deep"
                 >
-                  + Agregar existente
+                  + Agregar de lista rápida
                 </button>
               </div>
             ) : null}
@@ -729,17 +745,17 @@ export function ClienteEventoNuevoClient({
             <div className="grid grid-cols-1 gap-2 border-t border-foam-dark/60 pt-2 sm:col-span-12 sm:grid-cols-4">
               <input
                 type="text"
-                placeholder="Nombre participante nuevo"
+                placeholder="NOMBRE PARTICIPANTE NUEVO"
                 value={partNombre}
-                onChange={(e) => setPartNombre(e.target.value)}
-                className="rounded-lg border border-foam-dark px-2.5 py-2 text-xs"
+                onChange={(e) => setPartNombre(e.target.value.toUpperCase())}
+                className="rounded-lg border border-foam-dark px-2.5 py-2 text-xs uppercase"
               />
               <input
                 type="text"
-                placeholder="Apellido participante nuevo"
+                placeholder="APELLIDO PARTICIPANTE NUEVO"
                 value={partApellido}
-                onChange={(e) => setPartApellido(e.target.value)}
-                className="rounded-lg border border-foam-dark px-2.5 py-2 text-xs"
+                onChange={(e) => setPartApellido(e.target.value.toUpperCase())}
+                className="rounded-lg border border-foam-dark px-2.5 py-2 text-xs uppercase"
               />
               <select
                 value={partGenero}

@@ -36,6 +36,8 @@ export interface JuradoSelectorDTO {
   id: string;
   usuarioId: string;
   nombreCompleto: string;
+  tipoDocumento: "V" | "E" | "PASAPORTE";
+  documento: string | null;
   cargo: string;
   especialidad: string | null;
   certificacion: string | null;
@@ -160,8 +162,10 @@ export async function listarJuradosParaSelector(): Promise<JuradoSelectorDTO[]> 
     .map((u) => ({
       id: u.perfilJurado?.id ?? u.id,
       usuarioId: u.id,
-      nombreCompleto: u.perfilJurado?.nombreCompleto ?? u.nombre,
-      cargo: u.perfilJurado?.cargo ?? "Juez de Competición",
+      nombreCompleto: u.perfilJurado?.nombreCompleto ?? u.nombre.toUpperCase(),
+      tipoDocumento: u.perfilJurado?.tipoDocumento ?? "V",
+      documento: u.perfilJurado?.documento ?? null,
+      cargo: u.perfilJurado?.cargo ?? "JUEZ DE COMPETICIÓN",
       especialidad: u.perfilJurado?.especialidad ?? null,
       certificacion: u.perfilJurado?.certificacion ?? null,
       experienciaAnos: u.perfilJurado?.experienciaAnos ?? null,
@@ -391,6 +395,8 @@ export async function obtenerContextoJuradoEvento(
       ? {
           id: perfilJurado.id,
           nombreCompleto: perfilJurado.nombreCompleto,
+          tipoDocumento: perfilJurado.tipoDocumento,
+          documento: perfilJurado.documento,
           cargo: perfilJurado.cargo,
           especialidad: perfilJurado.especialidad,
           certificacion: perfilJurado.certificacion,

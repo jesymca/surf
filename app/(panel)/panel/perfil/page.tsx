@@ -52,6 +52,8 @@ export default async function PerfilPage() {
         fichaJurado: fichaJurado
           ? {
               nombreCompleto: fichaJurado.nombreCompleto,
+              tipoDocumento: fichaJurado.tipoDocumento,
+              documento: fichaJurado.documento,
               cargo: fichaJurado.cargo,
               especialidad: fichaJurado.especialidad,
               certificacion: fichaJurado.certificacion,

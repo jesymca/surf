@@ -6,7 +6,6 @@ import bcrypt from "bcryptjs";
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db/client";
 import { usuarios } from "@/db/schema";
-import { unstable_update } from "@/lib/auth";
 import { getCurrentUser } from "@/lib/permissions";
 import { ServicioAuditoria } from "@/lib/services/ServicioAuditoria";
 import {
@@ -19,11 +18,12 @@ export interface ResultadoCambioPasswordAction {
   ok: boolean;
   error?: string;
   campos?: Record<string, string>;
+  redirectTo?: string;
 }
 
 /**
  * Actualiza la contraseña del usuario autenticado (obligatorio cuando `passwordDebeCambiar = true`),
- * refresca la cookie JWT vía `unstable_update` y redirige a `/panel`.
+ * emite una sesión JWT renovada vía `signIn` y devuelve el destino seguro (`/panel`).
  */
 export async function cambiarPasswordAction(
   formData: FormData
@@ -133,11 +133,8 @@ export async function cambiarPasswordAction(
     ip,
   });
 
-  await unstable_update({
-    user: {
-      passwordDebeCambiar: false,
-    },
-  });
-
-  redirect("/panel");
+  return {
+    ok: true,
+    redirectTo: "/panel",
+  };
 }

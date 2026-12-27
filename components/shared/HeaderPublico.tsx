@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Search,
   ShieldCheck,
+  Waves,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BadgeEstado } from "@/components/ui/BadgeEstado";
@@ -29,6 +30,11 @@ const ENLACES_PUBLICOS: EnlaceDrawer[] = [
     href: "/eventos",
     etiqueta: "Eventos",
     icono: <CalendarDays className="size-4" />,
+  },
+  {
+    href: "/surfistas",
+    etiqueta: "Surfistas",
+    icono: <Waves className="size-4" />,
   },
   {
     href: "/jurado",

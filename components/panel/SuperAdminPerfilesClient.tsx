@@ -75,7 +75,7 @@ export function SuperAdminPerfilesClient({
   const [email, setEmail] = React.useState("");
   const [username, setUsername] = React.useState("");
   const [rol, setRol] = React.useState<
-    "SUPER_ADMIN" | "ADMIN_CLIENTE" | "ORGANIZADOR" | "JUEZ" | "LECTOR"
+    "SUPER_ADMIN" | "ADMIN_CLIENTE" | "ORGANIZADOR" | "JUEZ" | "SURFISTA" | "LECTOR"
   >("ADMIN_CLIENTE");
   const [clienteId, setClienteId] = React.useState(clientes[0]?.id ?? "");
   const [telefono, setTelefono] = React.useState("");
@@ -104,7 +104,10 @@ export function SuperAdminPerfilesClient({
     setEmail(u.email);
     setUsername(u.username ?? "");
     setRol(u.rol === "DEMO" ? "LECTOR" : u.rol);
-    setClienteId(u.clienteId ?? clientes[0]?.id ?? "");
+    setClienteId(
+      u.clienteId ??
+        (u.rol === "SURFISTA" || u.rol === "JUEZ" ? "" : clientes[0]?.id ?? "")
+    );
     setTelefono(u.telefono ?? "");
     setPassword("");
     setActivo(u.activo);
@@ -237,6 +240,7 @@ export function SuperAdminPerfilesClient({
           <option value="ADMIN_CLIENTE">Admin Cliente</option>
           <option value="ORGANIZADOR">Organizador</option>
           <option value="JUEZ">Juez</option>
+          <option value="SURFISTA">Surfista</option>
           <option value="LECTOR">Lector</option>
           <option value="DEMO">Demo</option>
         </select>
@@ -474,6 +478,7 @@ export function SuperAdminPerfilesClient({
                 <option value="ADMIN_CLIENTE">ADMIN_CLIENTE</option>
                 <option value="ORGANIZADOR">ORGANIZADOR</option>
                 <option value="JUEZ">JUEZ</option>
+                <option value="SURFISTA">SURFISTA</option>
                 <option value="LECTOR">LECTOR</option>
               </select>
             </div>
@@ -488,11 +493,14 @@ export function SuperAdminPerfilesClient({
                 </label>
                 <select
                   id="usr-cliente"
-                  required
+                  required={rol !== "SURFISTA" && rol !== "JUEZ"}
                   value={clienteId}
                   onChange={(e) => setClienteId(e.target.value)}
                   className="w-full rounded-lg border border-foam-dark px-3 py-2 text-sm text-ocean"
                 >
+                  {rol === "SURFISTA" || rol === "JUEZ" ? (
+                    <option value="">Independiente (sin organización)</option>
+                  ) : null}
                   {clientes.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.nombre}

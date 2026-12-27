@@ -96,8 +96,13 @@ function obtenerEnlacesPorRol(rol: UsuarioPanelDTO["rol"]): EnlaceDrawer[] {
           icono: <Shield className="size-4" />,
         },
         {
+          href: "/panel/super-admin/surfistas",
+          etiqueta: "Surfistas y Campeonatos",
+          icono: <Award className="size-4" />,
+        },
+        {
           href: "/panel/super-admin/eventos",
-          etiqueta: "Campeonatos CRUD",
+          etiqueta: "Campeonatos",
           icono: <Trophy className="size-4" />,
         },
         {
@@ -191,13 +196,31 @@ function obtenerEnlacesPorRol(rol: UsuarioPanelDTO["rol"]): EnlaceDrawer[] {
       return [
         {
           href: "/panel/juez",
-          etiqueta: "Mis heats asignados",
+          etiqueta: "Mis eventos y heats",
           icono: <Activity className="size-4" />,
         },
         {
           href: "/panel/perfil",
-          etiqueta: "Mi perfil",
+          etiqueta: "Mi ficha profesional",
           icono: <UserCheck className="size-4" />,
+        },
+        {
+          href: "/jurado",
+          etiqueta: "Directorio de jurados",
+          icono: <Shield className="size-4" />,
+        },
+      ];
+    case "SURFISTA":
+      return [
+        {
+          href: "/panel/surfista",
+          etiqueta: "Mi perfil y campeonatos",
+          icono: <Waves className="size-4" />,
+        },
+        {
+          href: "/surfistas",
+          etiqueta: "Lista de surfistas",
+          icono: <Users className="size-4" />,
         },
       ];
     case "DEMO":
@@ -272,6 +295,7 @@ export function PanelShell({
       href === "/panel/cliente" ||
       href === "/panel/organizador" ||
       href === "/panel/juez" ||
+      href === "/panel/surfista" ||
       href === "/panel/demo"
     ) {
       return pathname === href;

@@ -7,11 +7,13 @@ import { eq } from "drizzle-orm";
 import { db } from "./client";
 import {
   auditoria,
+  catalogoCampeonatos,
   categorias,
   clientes,
   clubes,
   configuracionSaas,
   disciplinas,
+  eventoJurados,
   eventos,
   eventosCategorias,
   fechasEvento,
@@ -19,12 +21,14 @@ import {
   heats,
   inscripciones,
   olas,
+  perfilesJurado,
   planes,
   playas,
   podio,
   progresionNodos,
   series,
   seriesInscripciones,
+  surfistaParticipaciones,
   surfistas,
   usuarios,
 } from "./schema";
@@ -177,7 +181,7 @@ async function main() {
     })
     .onConflictDoNothing({ target: usuarios.email });
 
-  // 5. Cliente y Usuario DEMO exclusivo (clave: demo / demo, solo lectura y ejemplos propios)
+  // 5. Cliente demo interno (aislado para eventos ejemplo)
   await db
     .insert(clientes)
     .values({
@@ -186,7 +190,7 @@ async function main() {
       slug: "federacion-demo-puertosurf",
       tipo: "FEDERACION",
       pais: "VE",
-      emailContacto: "demo@puertosurf.local",
+      emailContacto: "ejemplo@puertosurf.local",
       planId: "plan-consulta",
       temporadaPlan: "GRATUITO",
       estadoSuscripcion: "CONSULTA_GRATUITA",
@@ -195,24 +199,7 @@ async function main() {
     })
     .onConflictDoNothing({ target: clientes.slug });
 
-  const demoHash = await bcrypt.hash("demo", 10);
-  await db
-    .insert(usuarios)
-    .values({
-      id: "usr-demo",
-      email: "demo@puertosurf.local",
-      username: "demo",
-      passwordHash: demoHash,
-      nombre: "Usuario Demo (Solo Lectura)",
-      rol: "DEMO",
-      clienteId: "cli-demo",
-      authProvider: "credentials",
-      activo: true,
-      passwordDebeCambiar: false,
-    })
-    .onConflictDoNothing({ target: usuarios.email });
-
-  // 6. Cliente público inicial para el portal abierto
+  // 6. Cliente público nacional y usuarios de prueba por perfil (federacion, juez, surfista)
   await db
     .insert(clientes)
     .values({
@@ -232,23 +219,153 @@ async function main() {
     })
     .onConflictDoNothing({ target: clientes.slug });
 
-  // Juez de muestra para asignar a heats semilla
-  const juezHash = await bcrypt.hash("JuezSurf2026!", 10);
+  // Desactivar usuario legacy `demo` si existía en una base de datos previa (reemplazado por federacion:federacion)
+  await db
+    .update(usuarios)
+    .set({
+      activo: false,
+      deletedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(usuarios.id, "usr-demo"));
+
+  // Usuario de prueba FEDERACION (reemplaza demo:demo)
+  const fedHash = await bcrypt.hash("federacion", 10);
   await db
     .insert(usuarios)
     .values({
-      id: "usr-juez-principal",
-      email: "juez.principal@puertosurf.local",
-      username: "juez1",
-      passwordHash: juezHash,
-      nombre: "Carlos Mendoza (Juez)",
-      rol: "JUEZ",
+      id: "usr-federacion-prueba",
+      email: "federacion@puertosurf.local",
+      username: "federacion",
+      passwordHash: fedHash,
+      nombre: "FEDERACIÓN DE SURF (PRUEBA)",
+      rol: "ADMIN_CLIENTE",
       clienteId: "cli-nacional",
       authProvider: "credentials",
       activo: true,
       passwordDebeCambiar: false,
     })
     .onConflictDoNothing({ target: usuarios.email });
+
+  // Usuario de prueba JUEZ (juez:juez) con ficha en MAYÚSCULAS y cédula V-
+  const juezHash = await bcrypt.hash("juez", 10);
+  await db
+    .insert(usuarios)
+    .values({
+      id: "usr-juez-prueba",
+      email: "juez@puertosurf.local",
+      username: "juez",
+      passwordHash: juezHash,
+      nombre: "CARLOS MENDOZA",
+      rol: "JUEZ",
+      clienteId: null,
+      authProvider: "credentials",
+      activo: true,
+      passwordDebeCambiar: false,
+    })
+    .onConflictDoNothing({ target: usuarios.email });
+
+  await db
+    .insert(perfilesJurado)
+    .values({
+      id: "perf-juez-prueba",
+      usuarioId: "usr-juez-prueba",
+      nombreCompleto: "CARLOS MENDOZA",
+      tipoDocumento: "V",
+      documento: "V-15949430",
+      cargo: "HEAD JUDGE",
+      especialidad: "TABLA CORTA · BODYBOARD",
+      certificacion: "ISA NIVEL 2 · FVS",
+      experienciaAnos: 10,
+      pais: "VENEZUELA",
+      ciudad: "LA GUAIRA",
+      biografia: "Juez oficial nacional asignado a campeonatos Puerto Surf.",
+      publico: true,
+      disponible: true,
+    })
+    .onConflictDoNothing({ target: perfilesJurado.usuarioId });
+
+  // Usuario de prueba SURFISTA (surfista:surfista) con ficha en MAYÚSCULAS y campeonato compartido
+  const surfistaHash = await bcrypt.hash("surfista", 10);
+  await db
+    .insert(usuarios)
+    .values({
+      id: "usr-surfista-prueba",
+      email: "surfista@puertosurf.local",
+      username: "surfista",
+      passwordHash: surfistaHash,
+      nombre: "VALENTINA SUÁREZ",
+      rol: "SURFISTA",
+      clienteId: null,
+      authProvider: "credentials",
+      activo: true,
+      passwordDebeCambiar: false,
+    })
+    .onConflictDoNothing({ target: usuarios.email });
+
+  await db
+    .insert(surfistas)
+    .values({
+      id: "srf-prueba-valentina",
+      usuarioId: "usr-surfista-prueba",
+      clienteId: null,
+      nombre: "VALENTINA",
+      apellido: "SUÁREZ",
+      fechaNacimiento: "2004-06-18",
+      genero: "DAMAS",
+      tipoDocumento: "V",
+      documento: "V-28456789",
+      nacionalidad: "VE",
+      procedenciaPais: "VENEZUELA",
+      procedenciaEstado: "CARABOBO",
+      procedenciaCiudad: "PUERTO CABELLO",
+      postura: "REGULAR",
+      disciplinaPrincipal: "TABLA CORTA",
+      categoriaHabitual: "OPEN DAMAS",
+      biografia: "Competidora de tabla corta representante de Puerto Cabello.",
+      email: "surfista@puertosurf.local",
+      publico: true,
+      activo: true,
+    })
+    .onConflictDoNothing({ target: surfistas.id });
+
+  // Catálogo compartido inicial de campeonatos en MAYÚSCULAS
+  await db
+    .insert(catalogoCampeonatos)
+    .values([
+      {
+        id: "cat-camp-puerto-cabello-2026",
+        nombre: "CAMPEONATO PUERTO CABELLO 2026",
+        anio: 2026,
+        lugar: "PLAYA QUIZANDAL · PUERTO CABELLO",
+        pais: "VENEZUELA",
+        creadoPorUsuarioId: "usr-surfista-prueba",
+      },
+      {
+        id: "cat-camp-copa-nacional-2026",
+        nombre: "COPA NACIONAL PUERTO SURF 2026",
+        anio: 2026,
+        lugar: "PLAYA LOS CARACAS · LA GUAIRA",
+        pais: "VENEZUELA",
+        creadoPorUsuarioId: "usr-super-admin",
+      },
+    ])
+    .onConflictDoNothing({ target: catalogoCampeonatos.nombre });
+
+  await db
+    .insert(surfistaParticipaciones)
+    .values({
+      id: "part-valentina-puerto-cabello",
+      surfistaId: "srf-prueba-valentina",
+      catalogoCampeonatoId: "cat-camp-puerto-cabello-2026",
+      nombreCampeonato: "CAMPEONATO PUERTO CABELLO 2026",
+      anio: 2026,
+      lugar: "PLAYA QUIZANDAL · PUERTO CABELLO",
+      categoria: "OPEN DAMAS",
+      disciplina: "TABLA CORTA",
+      resultado: "1ER LUGAR",
+    })
+    .onConflictDoNothing({ target: surfistaParticipaciones.id });
 
   // 7. Sembrar campeonato EXCLUSIVO DEMO si aún no existe
   const eventoDemoExistente = await db.query.eventos.findFirst({
@@ -296,7 +413,7 @@ async function main() {
       playaRegion: "La Guaira",
       publico: true,
       soloDemo: false,
-      juezId: "usr-juez-principal",
+      juezId: "usr-juez-prueba",
       surfistasBase: [
         { nombre: "Alejandro", apellido: "Blanco", club: "Club La Guaira", abrev: "CLG", seed: 1, dorsal: "11" },
         { nombre: "Valentín", apellido: "Pacheco", club: "Choroni Surf", abrev: "CHS", seed: 2, dorsal: "12" },
@@ -309,6 +426,18 @@ async function main() {
       ],
     });
   }
+
+  // Asegurar inclusión del juez de prueba en el evento público semilla
+  await db
+    .insert(eventoJurados)
+    .values({
+      id: "ej-copa-caracas-juez-prueba",
+      eventoId: "evt-copa-caracas",
+      usuarioId: "usr-juez-prueba",
+      rolEnEvento: "HEAD_JUDGE",
+      activo: true,
+    })
+    .onConflictDoNothing();
 
   // 9. Registro auditable de inicialización
   await db.insert(auditoria).values({
@@ -494,13 +623,22 @@ async function sembrarCampeonato(params: {
     await db.insert(surfistas).values({
       id: sid,
       clienteId,
-      nombre: s.nombre,
-      apellido: s.apellido,
+      nombre: s.nombre.toUpperCase(),
+      apellido: s.apellido.toUpperCase(),
       fechaNacimiento: "2008-05-12",
       genero: "VARONES",
+      tipoDocumento: "V",
+      documento: `V-30000${prefijo === "demo" ? "1" : "2"}${i + 1}`,
       nacionalidad: "VE",
+      procedenciaPais: "VENEZUELA",
+      procedenciaEstado: playaRegion.toUpperCase(),
+      procedenciaCiudad: playaNombre.toUpperCase(),
+      postura: i % 2 === 0 ? "REGULAR" : "GOOFY",
+      disciplinaPrincipal: "TABLA CORTA",
+      categoriaHabitual: "JUVENIL TC VARONES",
       clubId: clubIdsPorNombre.get(s.club)!,
       ranking: s.seed,
+      publico: !soloDemo,
       activo: true,
     });
 

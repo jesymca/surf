@@ -32,9 +32,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (tipoRaw !== "flyer" && tipoRaw !== "jurado") {
+    if (tipoRaw !== "flyer" && tipoRaw !== "jurado" && tipoRaw !== "surfista") {
       return NextResponse.json(
-        { ok: false, error: "Tipo de destino R2 inválido (usa flyer o jurado)." },
+        {
+          ok: false,
+          error: "Tipo de destino R2 inválido (usa flyer, jurado o surfista).",
+        },
         { status: 400 }
       );
     }
@@ -52,19 +55,31 @@ export async function POST(req: NextRequest) {
     }
 
     const buffer = Buffer.from(await archivo.arrayBuffer());
-    const categoria = tipoRaw === "flyer" ? "flyers" : "jurados";
+    const categoria =
+      tipoRaw === "flyer"
+        ? "flyers"
+        : tipoRaw === "surfista"
+          ? "surfistas"
+          : "jurados";
     const carpetaId =
       tipoRaw === "flyer"
         ? scopeIdRaw || user.clienteId || "global"
         : user.rol === "SUPER_ADMIN" && scopeIdRaw
           ? scopeIdRaw
-          : user.id;
+          : user.clienteId && tipoRaw === "surfista" && scopeIdRaw
+            ? scopeIdRaw
+            : user.id;
 
     const resultado = await ServicioR2.subirImagen({
       buffer,
       categoria,
       carpetaId,
-      prefijoArchivo: tipoRaw === "flyer" ? "flyer" : "foto-juez",
+      prefijoArchivo:
+        tipoRaw === "flyer"
+          ? "flyer"
+          : tipoRaw === "surfista"
+            ? "foto-surfista"
+            : "foto-juez",
     });
 
     return NextResponse.json(

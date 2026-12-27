@@ -29,6 +29,8 @@ export default async function PanelInicioPage() {
       redirect("/panel/organizador");
     case "JUEZ":
       redirect("/panel/juez");
+    case "SURFISTA":
+      redirect("/panel/surfista");
     default:
       break;
   }

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { usuarios } from "./auth";
 import { clientes } from "./tenants";
 import { categorias, eventos } from "./eventos";
 
@@ -28,26 +29,45 @@ export const clubes = sqliteTable("clubes", {
 });
 
 /**
- * Surfistas registrados por cliente. Los datos personales nunca se exponen en el portal público.
+ * Surfistas registrados en el sistema (por una federación o con perfil independiente).
  */
 export const surfistas = sqliteTable("surfistas", {
   id: text("id")
     .primaryKey()
     .$defaultFn(() => crypto.randomUUID()),
-  clienteId: text("cliente_id")
-    .notNull()
-    .references(() => clientes.id, { onDelete: "cascade" }),
+  clienteId: text("cliente_id").references(() => clientes.id, {
+    onDelete: "set null",
+  }),
+  usuarioId: text("usuario_id")
+    .unique()
+    .references(() => usuarios.id, { onDelete: "set null" }),
   nombre: text("nombre").notNull(),
   apellido: text("apellido").notNull(),
   fechaNacimiento: text("fecha_nacimiento"),
   genero: text("genero", { enum: ["VARONES", "DAMAS", "MIXTO"] }).notNull(),
+  tipoDocumento: text("tipo_documento", {
+    enum: ["V", "E", "PASAPORTE"],
+  })
+    .notNull()
+    .default("V"),
+  documento: text("documento"),
   nacionalidad: text("nacionalidad").default("VE"),
+  procedenciaPais: text("procedencia_pais").default("VE"),
+  procedenciaEstado: text("procedencia_estado"),
+  procedenciaCiudad: text("procedencia_ciudad"),
   clubId: text("club_id").references(() => clubes.id),
+  postura: text("postura", { enum: ["REGULAR", "GOOFY"] })
+    .notNull()
+    .default("REGULAR"),
+  disciplinaPrincipal: text("disciplina_principal").default("TABLA CORTA"),
+  categoriaHabitual: text("categoria_habitual"),
   fotoUrl: text("foto_url"),
+  fotoKey: text("foto_key"),
+  biografia: text("biografia"),
   ranking: integer("ranking"),
   email: text("email"),
   telefono: text("telefono"),
-  documento: text("documento"),
+  publico: integer("publico", { mode: "boolean" }).notNull().default(true),
   activo: integer("activo", { mode: "boolean" }).notNull().default(true),
   createdAt: text("created_at")
     .notNull()
@@ -57,6 +77,68 @@ export const surfistas = sqliteTable("surfistas", {
     .default(sql`CURRENT_TIMESTAMP`),
   deletedAt: text("deleted_at"),
 });
+
+/**
+ * Catálogo compartido de campeonatos (alimentado automáticamente por surfistas,
+ * eventos oficiales y Super Admin, siempre normalizado en MAYÚSCULAS).
+ */
+export const catalogoCampeonatos = sqliteTable("catalogo_campeonatos", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  nombre: text("nombre").notNull().unique(),
+  anio: integer("anio"),
+  lugar: text("lugar"),
+  pais: text("pais").default("VE"),
+  creadoPorUsuarioId: text("creado_por_usuario_id").references(() => usuarios.id, {
+    onDelete: "set null",
+  }),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at")
+    .notNull()
+    .default(sql`CURRENT_TIMESTAMP`),
+});
+
+/**
+ * Historial de campeonatos en los que ha participado cada surfista.
+ */
+export const surfistaParticipaciones = sqliteTable(
+  "surfista_participaciones",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    surfistaId: text("surfista_id")
+      .notNull()
+      .references(() => surfistas.id, { onDelete: "cascade" }),
+    catalogoCampeonatoId: text("catalogo_campeonato_id")
+      .notNull()
+      .references(() => catalogoCampeonatos.id, { onDelete: "cascade" }),
+    nombreCampeonato: text("nombre_campeonato").notNull(),
+    anio: integer("anio"),
+    lugar: text("lugar"),
+    categoria: text("categoria"),
+    disciplina: text("disciplina"),
+    resultado: text("resultado"),
+    eventoOficialId: text("evento_oficial_id").references(() => eventos.id, {
+      onDelete: "set null",
+    }),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  (tabla) => ({
+    uniqueSurfistaCatalogo: uniqueIndex("uniq_surfista_catalogo_campeonato").on(
+      tabla.surfistaId,
+      tabla.catalogoCampeonatoId
+    ),
+  })
+);
 
 /**
  * Inscripción de un surfista en una categoría de un evento.

@@ -6,6 +6,7 @@ import {
   eventos,
   inscripciones,
   playas,
+  surfistaParticipaciones,
   surfistas,
 } from "@/db/schema";
 
@@ -121,19 +122,27 @@ export async function buscarPortalPublico(
         clubAbreviatura: clubes.abreviatura,
       })
       .from(surfistas)
-      .innerJoin(clientes, eq(surfistas.clienteId, clientes.id))
+      .leftJoin(clientes, eq(surfistas.clienteId, clientes.id))
       .leftJoin(clubes, eq(surfistas.clubId, clubes.id))
       .where(
         and(
           eq(surfistas.activo, true),
+          eq(surfistas.publico, true),
           isNull(surfistas.deletedAt),
-          eq(clientes.esDemo, false),
-          eq(clientes.activo, true),
-          isNull(clientes.deletedAt),
+          or(
+            isNull(surfistas.clienteId),
+            and(
+              eq(clientes.esDemo, false),
+              eq(clientes.activo, true),
+              isNull(clientes.deletedAt)
+            )
+          ),
           or(
             like(surfistas.nombre, patron),
             like(surfistas.apellido, patron),
             sql`${surfistas.nombre} || ' ' || ${surfistas.apellido} LIKE ${patron}`,
+            like(surfistas.procedenciaEstado, patron),
+            like(surfistas.procedenciaCiudad, patron),
             like(clubes.nombre, patron)
           )
         )
@@ -187,6 +196,7 @@ export async function getSurfistaPublico(surfistaId: string) {
     where: and(
       eq(surfistas.id, surfistaId),
       eq(surfistas.activo, true),
+      eq(surfistas.publico, true),
       isNull(surfistas.deletedAt)
     ),
     columns: {
@@ -194,8 +204,16 @@ export async function getSurfistaPublico(surfistaId: string) {
       clienteId: true,
       nombre: true,
       apellido: true,
+      fechaNacimiento: true,
       genero: true,
       nacionalidad: true,
+      procedenciaPais: true,
+      procedenciaEstado: true,
+      procedenciaCiudad: true,
+      postura: true,
+      disciplinaPrincipal: true,
+      categoriaHabitual: true,
+      biografia: true,
       clubId: true,
       fotoUrl: true,
       ranking: true,
@@ -209,6 +227,9 @@ export async function getSurfistaPublico(surfistaId: string) {
           pais: true,
         },
       },
+      participaciones: {
+        orderBy: [desc(surfistaParticipaciones.anio), asc(surfistaParticipaciones.nombreCampeonato)],
+      },
     },
   });
 
@@ -216,17 +237,21 @@ export async function getSurfistaPublico(surfistaId: string) {
     return null;
   }
 
-  const cliente = await db.query.clientes.findFirst({
-    where: and(
-      eq(clientes.id, surfista.clienteId),
-      eq(clientes.esDemo, false),
-      isNull(clientes.deletedAt)
-    ),
-    columns: { id: true, nombre: true },
-  });
-
-  if (!cliente) {
-    return null;
+  let cliente: { id: string; nombre: string } = {
+    id: "independiente",
+    nombre: "ATLETA INDEPENDIENTE",
+  };
+  if (surfista.clienteId) {
+    const cli = await db.query.clientes.findFirst({
+      where: and(
+        eq(clientes.id, surfista.clienteId),
+        eq(clientes.esDemo, false),
+        isNull(clientes.deletedAt)
+      ),
+      columns: { id: true, nombre: true },
+    });
+    if (!cli) return null;
+    cliente = cli;
   }
 
   const participaciones = await db.query.inscripciones.findMany({
@@ -254,11 +279,12 @@ export async function getSurfistaPublico(surfistaId: string) {
 
   return {
     ...surfista,
-    nombreCompleto: `${surfista.nombre} ${surfista.apellido}`,
+    nombreCompleto: `${surfista.nombre} ${surfista.apellido}`.toUpperCase(),
     organizacion: cliente,
     participaciones: participaciones.filter(
       (p) => p.evento.publico && !p.evento.soloDemo
     ),
+    participacionesHistoricas: surfista.participaciones ?? [],
   };
 }
 

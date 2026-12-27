@@ -1,4 +1,11 @@
 import { z } from "zod";
+import {
+  aMayusculas,
+  aMayusculasNullable,
+  esNumeroDocumentoValido,
+  normalizarDocumentoLibre,
+  TIPOS_DOCUMENTO,
+} from "@/lib/surf/documentos";
 
 function normalizarCadenaDecimal(valor: unknown): number | unknown {
   if (typeof valor === "number") return valor;
@@ -446,34 +453,84 @@ export const ZodEventoSchema = z
   });
 
 /**
- * Esquema para registrar o editar un surfista dentro de un cliente.
+ * Esquema para registrar o editar un surfista con datos normalizados en MAYÚSCULAS
+ * y documento (`V-`, `E-` o `PASAPORTE`).
  */
 export const ZodSurfistaSchema = z.object({
   nombre: z
     .string({ required_error: "El nombre del surfista es obligatorio." })
     .trim()
     .min(2, "El nombre debe tener al menos 2 caracteres.")
-    .max(80, "El nombre no puede superar los 80 caracteres."),
+    .max(80, "El nombre no puede superar los 80 caracteres.")
+    .transform(aMayusculas),
   apellido: z
     .string({ required_error: "El apellido del surfista es obligatorio." })
     .trim()
     .min(2, "El apellido debe tener al menos 2 caracteres.")
-    .max(80, "El apellido no puede superar los 80 caracteres."),
+    .max(80, "El apellido no puede superar los 80 caracteres.")
+    .transform(aMayusculas),
   fechaNacimiento: z
     .string()
     .trim()
     .max(20, "Fecha de nacimiento inválida.")
+    .refine(
+      (v) => !v || esFechaYmdValida(v),
+      "Ingresa la fecha de nacimiento válida (AAAA-MM-DD)."
+    )
     .optional()
     .nullable(),
   genero: z.enum(["VARONES", "DAMAS", "MIXTO"], {
     errorMap: () => ({ message: "Selecciona un género deportivo válido." }),
   }),
+  tipoDocumento: z.enum(TIPOS_DOCUMENTO).default("V"),
+  documento: z
+    .string()
+    .trim()
+    .max(40, "El documento no puede superar 40 caracteres.")
+    .optional()
+    .nullable()
+    .transform((v) => aMayusculasNullable(v)),
   nacionalidad: z
     .string()
     .trim()
     .min(2, "Indica la nacionalidad.")
     .max(40)
-    .default("VE"),
+    .default("VE")
+    .transform(aMayusculas),
+  procedenciaPais: z
+    .string()
+    .trim()
+    .max(60)
+    .default("VENEZUELA")
+    .transform(aMayusculas),
+  procedenciaEstado: z
+    .string()
+    .trim()
+    .max(80)
+    .optional()
+    .nullable()
+    .transform((v) => aMayusculasNullable(v)),
+  procedenciaCiudad: z
+    .string()
+    .trim()
+    .max(80)
+    .optional()
+    .nullable()
+    .transform((v) => aMayusculasNullable(v)),
+  postura: z.enum(["REGULAR", "GOOFY"]).default("REGULAR"),
+  disciplinaPrincipal: z
+    .string()
+    .trim()
+    .max(60)
+    .default("TABLA CORTA")
+    .transform(aMayusculas),
+  categoriaHabitual: z
+    .string()
+    .trim()
+    .max(80)
+    .optional()
+    .nullable()
+    .transform((v) => aMayusculasNullable(v)),
   clubId: z.string().trim().optional().nullable(),
   fotoUrl: z
     .string()
@@ -482,12 +539,17 @@ export const ZodSurfistaSchema = z.object({
     .optional()
     .nullable()
     .or(z.literal("")),
-  ranking: z.coerce
-    .number()
-    .int("El ranking debe ser un número entero.")
-    .positive("El ranking debe ser mayor a cero.")
-    .optional()
-    .nullable(),
+  fotoKey: z.string().trim().max(300).optional().nullable(),
+  biografia: z.string().trim().max(1000).optional().nullable(),
+  ranking: z.preprocess(
+    normalizarNumeroNullable,
+    z
+      .number({ invalid_type_error: "El ranking debe ser numérico." })
+      .int("El ranking debe ser un número entero.")
+      .positive("El ranking debe ser mayor a cero.")
+      .optional()
+      .nullable()
+  ),
   email: z
     .string()
     .trim()
@@ -497,7 +559,7 @@ export const ZodSurfistaSchema = z.object({
     .nullable()
     .or(z.literal("")),
   telefono: z.string().trim().max(30).optional().nullable(),
-  documento: z.string().trim().max(40).optional().nullable(),
+  publico: z.boolean().default(true),
   activo: z.boolean().default(true),
 });
 
@@ -556,9 +618,12 @@ export const ZodUsuarioAdminSchema = z.object({
     .optional()
     .nullable()
     .or(z.literal("")),
-  rol: z.enum(["SUPER_ADMIN", "ADMIN_CLIENTE", "ORGANIZADOR", "JUEZ", "LECTOR"], {
-    errorMap: () => ({ message: "Rol de usuario no válido." }),
-  }),
+  rol: z.enum(
+    ["SUPER_ADMIN", "ADMIN_CLIENTE", "ORGANIZADOR", "JUEZ", "SURFISTA", "LECTOR"],
+    {
+      errorMap: () => ({ message: "Rol de usuario no válido." }),
+    }
+  ),
   clienteId: z.string().trim().optional().nullable(),
   telefono: z.string().trim().max(30).optional().nullable(),
   password: z
@@ -638,29 +703,72 @@ export const ZodTransmisionEventoSchema = z.object({
 /**
  * Esquema para edición o creación de ficha de juez por el propio jurado o SUPER_ADMIN.
  */
-export const ZodPerfilJuradoSchema = z.object({
+function refinarPerfilJuradoOpcional<
+  T extends { documento?: string | null; tipoDocumento: "V" | "E" | "PASAPORTE" }
+>(d: T, ctx: z.RefinementCtx): T {
+  if (!d.documento || d.documento.trim().length === 0) {
+    return {
+      ...d,
+      documento: null,
+    };
+  }
+  const norm = normalizarDocumentoLibre(d.documento, d.tipoDocumento);
+  if (
+    !norm.documento ||
+    !esNumeroDocumentoValido(norm.tipoDocumento, norm.documento)
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["documento"],
+      message:
+        norm.tipoDocumento === "PASAPORTE"
+          ? "Ingresa un número de pasaporte válido (4 a 24 caracteres alfanuméricos)."
+          : "Ingresa un número de cédula válido (5 a 12 dígitos).",
+    });
+    return z.NEVER;
+  }
+  return {
+    ...d,
+    tipoDocumento: norm.tipoDocumento,
+    documento: norm.documento,
+  };
+}
+
+const ZodPerfilJuradoBaseSchema = z.object({
   nombreCompleto: z
     .string({ required_error: "El nombre completo del juez es obligatorio." })
     .trim()
     .min(2, "El nombre debe tener al menos 2 caracteres.")
-    .max(120, "El nombre no puede superar 120 caracteres."),
+    .max(120, "El nombre no puede superar 120 caracteres.")
+    .transform(aMayusculas),
+  tipoDocumento: z.enum(TIPOS_DOCUMENTO).default("V"),
+  documento: z
+    .string()
+    .trim()
+    .max(40, "El documento no puede superar 40 caracteres.")
+    .optional()
+    .nullable()
+    .transform((v) => aMayusculasNullable(v)),
   cargo: z
     .string({ required_error: "Indica tu cargo o función como jurado." })
     .trim()
     .min(2, "El cargo debe tener al menos 2 caracteres.")
-    .max(120, "El cargo no puede superar 120 caracteres."),
+    .max(120, "El cargo no puede superar 120 caracteres.")
+    .transform(aMayusculas),
   especialidad: z
     .string()
     .trim()
     .max(160, "La especialidad no puede superar 160 caracteres.")
     .optional()
-    .nullable(),
+    .nullable()
+    .transform((v) => aMayusculasNullable(v)),
   certificacion: z
     .string()
     .trim()
     .max(160, "La certificación no puede superar 160 caracteres.")
     .optional()
-    .nullable(),
+    .nullable()
+    .transform((v) => aMayusculasNullable(v)),
   experienciaAnos: z.preprocess(
     normalizarNumeroNullable,
     z
@@ -671,8 +779,20 @@ export const ZodPerfilJuradoSchema = z.object({
       .nullable()
       .optional()
   ),
-  pais: z.string().trim().min(2, "Indica el país.").max(60).default("VE"),
-  ciudad: z.string().trim().max(80).optional().nullable(),
+  pais: z
+    .string()
+    .trim()
+    .min(2, "Indica el país.")
+    .max(60)
+    .default("VE")
+    .transform(aMayusculas),
+  ciudad: z
+    .string()
+    .trim()
+    .max(80)
+    .optional()
+    .nullable()
+    .transform((v) => aMayusculasNullable(v)),
   biografia: z.string().trim().max(1000).optional().nullable(),
   telefono: z.string().trim().max(30).optional().nullable(),
   fotoUrl: z
@@ -688,9 +808,16 @@ export const ZodPerfilJuradoSchema = z.object({
 });
 
 /**
+ * Esquema para edición o creación de ficha de juez por el propio jurado o SUPER_ADMIN.
+ */
+export const ZodPerfilJuradoSchema = ZodPerfilJuradoBaseSchema.transform(
+  refinarPerfilJuradoOpcional
+);
+
+/**
  * Esquema para auto-registro de un nuevo juez con credenciales en /jurado/[evento].
  */
-export const ZodRegistroJuradoSchema = ZodPerfilJuradoSchema.extend({
+export const ZodRegistroJuradoSchema = ZodPerfilJuradoBaseSchema.extend({
   email: z
     .string({ required_error: "El correo electrónico es obligatorio." })
     .trim()
@@ -704,12 +831,12 @@ export const ZodRegistroJuradoSchema = ZodPerfilJuradoSchema.extend({
     .regex(/[A-Z]/, "La contraseña debe incluir al menos una letra mayúscula.")
     .regex(/[0-9]/, "La contraseña debe incluir al menos un número."),
   eventoId: z.string().trim().optional().nullable(),
-});
+}).transform(refinarPerfilJuradoOpcional);
 
 /**
- * Esquema para CRUD completo de jurados desde SUPER_ADMIN.
+ * Esquema para administración de jurados desde SUPER_ADMIN.
  */
-export const ZodJuradoAdminSchema = ZodPerfilJuradoSchema.extend({
+export const ZodJuradoAdminSchema = ZodPerfilJuradoBaseSchema.extend({
   email: z
     .string({ required_error: "El correo electrónico es obligatorio." })
     .trim()
@@ -724,7 +851,7 @@ export const ZodJuradoAdminSchema = ZodPerfilJuradoSchema.extend({
     .or(z.literal("")),
   activo: z.boolean().default(true),
   motivo: z.string().trim().max(300).optional(),
-});
+}).transform(refinarPerfilJuradoOpcional);
 
 /**
  * Esquema para asignar o actualizar el rol de un jurado dentro de un campeonato.
@@ -736,6 +863,184 @@ export const ZodAsignacionJuradoSchema = z.object({
     .default("JUEZ_PANEL"),
 });
 
+function refinarPerfilSurfista<T extends { documento: string; tipoDocumento: "V" | "E" | "PASAPORTE" }>(
+  d: T,
+  ctx: z.RefinementCtx
+): T {
+  const norm = normalizarDocumentoLibre(d.documento, d.tipoDocumento);
+  if (!norm.documento || !esNumeroDocumentoValido(norm.tipoDocumento, norm.documento)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["documento"],
+      message:
+        norm.tipoDocumento === "PASAPORTE"
+          ? "Ingresa un número de pasaporte válido (4 a 24 caracteres alfanuméricos)."
+          : "Ingresa un número de cédula válido (5 a 12 dígitos).",
+    });
+    return z.NEVER;
+  }
+  return {
+    ...d,
+    tipoDocumento: norm.tipoDocumento,
+    documento: norm.documento,
+  };
+}
+
+const ZodPerfilSurfistaBaseSchema = z.object({
+  nombre: z
+    .string({ required_error: "El nombre del surfista es obligatorio." })
+    .trim()
+    .min(2, "El nombre debe tener al menos 2 caracteres.")
+    .max(80)
+    .transform(aMayusculas),
+  apellido: z
+    .string({ required_error: "El apellido del surfista es obligatorio." })
+    .trim()
+    .min(2, "El apellido debe tener al menos 2 caracteres.")
+    .max(80)
+    .transform(aMayusculas),
+  fechaNacimiento: z
+    .string({ required_error: "La fecha de nacimiento es obligatoria." })
+    .trim()
+    .refine(esFechaYmdValida, "Indica la fecha de nacimiento (AAAA-MM-DD)."),
+  genero: z.enum(["VARONES", "DAMAS", "MIXTO"]),
+  tipoDocumento: z.enum(TIPOS_DOCUMENTO).default("V"),
+  documento: z
+    .string({ required_error: "El número de cédula o pasaporte es obligatorio." })
+    .trim()
+    .min(4, "Ingresa un número de documento válido.")
+    .max(40),
+  nacionalidad: z
+    .string()
+    .trim()
+    .min(2)
+    .max(40)
+    .default("VE")
+    .transform(aMayusculas),
+  procedenciaPais: z
+    .string()
+    .trim()
+    .min(2, "Indica el país de procedencia.")
+    .max(60)
+    .default("VENEZUELA")
+    .transform(aMayusculas),
+  procedenciaEstado: z
+    .string()
+    .trim()
+    .min(2, "Indica el estado o región de procedencia.")
+    .max(80)
+    .transform(aMayusculas),
+  procedenciaCiudad: z
+    .string()
+    .trim()
+    .max(80)
+    .optional()
+    .nullable()
+    .transform((v) => aMayusculasNullable(v)),
+  postura: z.enum(["REGULAR", "GOOFY"]).default("REGULAR"),
+  disciplinaPrincipal: z
+    .string()
+    .trim()
+    .min(2)
+    .max(60)
+    .default("TABLA CORTA")
+    .transform(aMayusculas),
+  categoriaHabitual: z
+    .string()
+    .trim()
+    .max(80)
+    .optional()
+    .nullable()
+    .transform((v) => aMayusculasNullable(v)),
+  telefono: z.string().trim().max(30).optional().nullable(),
+  biografia: z.string().trim().max(1000).optional().nullable(),
+  fotoUrl: z
+    .string()
+    .trim()
+    .url("La URL de la foto debe ser válida.")
+    .optional()
+    .nullable()
+    .or(z.literal("")),
+  fotoKey: z.string().trim().max(300).optional().nullable(),
+  publico: z.boolean().default(true),
+});
+
+/**
+ * Esquema para edición de ficha propia de Surfista (siempre en MAYÚSCULAS).
+ */
+export const ZodPerfilSurfistaSchema = ZodPerfilSurfistaBaseSchema.transform(
+  refinarPerfilSurfista
+);
+
+/**
+ * Esquema para registrar cuenta pública con rol SURFISTA desde `/registro`.
+ */
+export const ZodRegistroSurfistaSchema = ZodPerfilSurfistaBaseSchema.extend({
+  email: z
+    .string({ required_error: "El correo electrónico es obligatorio." })
+    .trim()
+    .toLowerCase()
+    .email("Ingresa un correo electrónico válido.")
+    .max(150),
+  password: z
+    .string({ required_error: "Define una contraseña segura." })
+    .min(8, "La contraseña debe tener al menos 8 caracteres.")
+    .max(120)
+    .regex(/[A-Z]/, "Debe incluir al menos una letra mayúscula.")
+    .regex(/[0-9]/, "Debe incluir al menos un número."),
+}).transform(refinarPerfilSurfista);
+
+/**
+ * Esquema para agregar una participación en campeonato del surfista
+ * (alimenta automáticamente `catalogo_campeonatos` en MAYÚSCULAS).
+ */
+export const ZodParticipacionCampeonatoSchema = z.object({
+  nombreCampeonato: z
+    .string({ required_error: "El nombre del campeonato es obligatorio." })
+    .trim()
+    .min(3, "El nombre del campeonato debe tener al menos 3 caracteres.")
+    .max(160, "El nombre no puede superar 160 caracteres.")
+    .transform(aMayusculas),
+  anio: z.preprocess(
+    normalizarNumeroNullable,
+    z
+      .number({ invalid_type_error: "El año debe ser numérico." })
+      .int("El año debe ser entero.")
+      .min(1960, "Año inválido.")
+      .max(2100, "Año inválido.")
+      .optional()
+      .nullable()
+  ),
+  lugar: z
+    .string()
+    .trim()
+    .max(120)
+    .optional()
+    .nullable()
+    .transform((v) => aMayusculasNullable(v)),
+  categoria: z
+    .string()
+    .trim()
+    .max(80)
+    .optional()
+    .nullable()
+    .transform((v) => aMayusculasNullable(v)),
+  disciplina: z
+    .string()
+    .trim()
+    .max(60)
+    .optional()
+    .nullable()
+    .transform((v) => aMayusculasNullable(v)),
+  resultado: z
+    .string()
+    .trim()
+    .max(80)
+    .optional()
+    .nullable()
+    .transform((v) => aMayusculasNullable(v)),
+});
+
 export type LoginInput = z.infer<typeof ZodLoginSchema>;
 export type RegistroInput = z.infer<typeof ZodRegistroSchema>;
 export type CambiarPasswordInput = z.infer<typeof ZodCambiarPasswordSchema>;
@@ -743,10 +1048,14 @@ export type DeclaracionPagoInput = z.infer<typeof ZodDeclaracionPagoSchema>;
 export type ConfigGlobalInput = z.infer<typeof ZodConfigGlobalSchema>;
 export type ConfigGlobalParcialInput = z.infer<typeof ZodConfigGlobalParcialSchema>;
 export type EventoInput = z.infer<typeof ZodEventoSchema>;
-export type SurfistaInput = z.infer<typeof ZodSurfistaSchema>;
+export type SurfistaInput = z.input<typeof ZodSurfistaSchema>;
 export type OlaInput = z.infer<typeof ZodOlaSchema>;
 export type UsuarioAdminInput = z.infer<typeof ZodUsuarioAdminSchema>;
 export type ClienteAdminInput = z.infer<typeof ZodClienteAdminSchema>;
 export type PerfilJuradoInput = z.infer<typeof ZodPerfilJuradoSchema>;
 export type RegistroJuradoInput = z.infer<typeof ZodRegistroJuradoSchema>;
 export type JuradoAdminInput = z.infer<typeof ZodJuradoAdminSchema>;
+export type PerfilSurfistaInput = z.infer<typeof ZodPerfilSurfistaSchema>;
+export type ParticipacionCampeonatoInput = z.infer<
+  typeof ZodParticipacionCampeonatoSchema
+>;

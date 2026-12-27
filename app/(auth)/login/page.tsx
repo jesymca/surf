@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Iniciar sesión",
   description:
-    "Inicia sesión en SISTEMAS JH — Puerto Surf con correo, usuario, Google OAuth o perfil Demo.",
+    "Inicia sesión en SISTEMAS JH — Puerto Surf con correo, usuario, Google OAuth o cuentas de prueba (federación, juez, surfista).",
 };
 
 const MENSAJES_ERROR_AUTH: Record<string, string> = {

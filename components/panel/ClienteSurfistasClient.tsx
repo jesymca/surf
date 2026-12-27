@@ -16,10 +16,16 @@ import {
   guardarSurfistaClienteAction,
   importarSurfistasCsvAction,
 } from "@/app/(panel)/panel/cliente/surfistas/actions";
+import { CampoDocumentoIdentidad } from "@/components/shared/CampoDocumentoIdentidad";
 import { BadgeEstado } from "@/components/ui/BadgeEstado";
 import { DialogoModal } from "@/components/ui/DialogoModal";
 import { useConfirmar } from "@/components/ui/ModalConfirmacion";
 import { useToast } from "@/components/ui/ToastProvider";
+import {
+  descomponerDocumento,
+  formatearDocumentoIdentidad,
+  type TipoDocumentoIdentidad,
+} from "@/lib/surf/documentos";
 
 export interface SurfistaClienteDTO {
   id: string;
@@ -27,13 +33,20 @@ export interface SurfistaClienteDTO {
   apellido: string;
   fechaNacimiento: string | null;
   genero: "VARONES" | "DAMAS" | "MIXTO";
+  tipoDocumento?: "V" | "E" | "PASAPORTE";
   nacionalidad: string | null;
+  procedenciaPais?: string | null;
+  procedenciaEstado?: string | null;
+  procedenciaCiudad?: string | null;
+  postura?: "REGULAR" | "GOOFY";
+  disciplinaPrincipal?: string | null;
   clubId: string | null;
   clubNombre: string | null;
   ranking: number | null;
   email: string | null;
   telefono: string | null;
   documento: string | null;
+  publico?: boolean;
   activo: boolean;
 }
 
@@ -71,8 +84,15 @@ export function ClienteSurfistasClient({
   const [fechaNacimiento, setFechaNacimiento] = React.useState("");
   const [genero, setGenero] = React.useState<"VARONES" | "DAMAS" | "MIXTO">("VARONES");
   const [nacionalidad, setNacionalidad] = React.useState("VE");
+  const [procedenciaPais, setProcedenciaPais] = React.useState("VENEZUELA");
+  const [procedenciaEstado, setProcedenciaEstado] = React.useState("");
+  const [procedenciaCiudad, setProcedenciaCiudad] = React.useState("");
+  const [postura, setPostura] = React.useState<"REGULAR" | "GOOFY">("REGULAR");
+  const [disciplinaPrincipal, setDisciplinaPrincipal] = React.useState("TABLA CORTA");
   const [clubId, setClubId] = React.useState("");
   const [ranking, setRanking] = React.useState("");
+  const [tipoDocumento, setTipoDocumento] =
+    React.useState<TipoDocumentoIdentidad>("V");
   const [documento, setDocumento] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [telefono, setTelefono] = React.useState("");
@@ -89,8 +109,14 @@ export function ClienteSurfistasClient({
     setFechaNacimiento("");
     setGenero("VARONES");
     setNacionalidad("VE");
+    setProcedenciaPais("VENEZUELA");
+    setProcedenciaEstado("");
+    setProcedenciaCiudad("");
+    setPostura("REGULAR");
+    setDisciplinaPrincipal("TABLA CORTA");
     setClubId("");
     setRanking("");
+    setTipoDocumento("V");
     setDocumento("");
     setEmail("");
     setTelefono("");
@@ -99,14 +125,21 @@ export function ClienteSurfistasClient({
   };
 
   const abrirEditar = (s: SurfistaClienteDTO) => {
-    setNombre(s.nombre);
-    setApellido(s.apellido);
+    const doc = descomponerDocumento(s.documento);
+    setNombre(s.nombre.toUpperCase());
+    setApellido(s.apellido.toUpperCase());
     setFechaNacimiento(s.fechaNacimiento ?? "");
     setGenero(s.genero);
-    setNacionalidad(s.nacionalidad ?? "VE");
+    setNacionalidad((s.nacionalidad ?? "VE").toUpperCase());
+    setProcedenciaPais((s.procedenciaPais ?? "VENEZUELA").toUpperCase());
+    setProcedenciaEstado((s.procedenciaEstado ?? "").toUpperCase());
+    setProcedenciaCiudad((s.procedenciaCiudad ?? "").toUpperCase());
+    setPostura(s.postura ?? "REGULAR");
+    setDisciplinaPrincipal((s.disciplinaPrincipal ?? "TABLA CORTA").toUpperCase());
     setClubId(s.clubId ?? "");
     setRanking(s.ranking ? String(s.ranking) : "");
-    setDocumento(s.documento ?? "");
+    setTipoDocumento(s.tipoDocumento ?? doc.tipo);
+    setDocumento(doc.numero);
     setEmail(s.email ?? "");
     setTelefono(s.telefono ?? "");
     setActivo(s.activo);
@@ -121,7 +154,9 @@ export function ClienteSurfistasClient({
       return (
         `${s.nombre} ${s.apellido}`.toLowerCase().includes(q) ||
         (s.clubNombre ?? "").toLowerCase().includes(q) ||
-        (s.documento ?? "").toLowerCase().includes(q)
+        (s.documento ?? "").toLowerCase().includes(q) ||
+        (s.procedenciaEstado ?? "").toLowerCase().includes(q) ||
+        (s.procedenciaCiudad ?? "").toLowerCase().includes(q)
       );
     });
   }, [surfistas, busqueda, filtroGenero]);
@@ -136,16 +171,23 @@ export function ClienteSurfistasClient({
           modalForm.modo === "EDITAR" ? modalForm.surfista.id : undefined,
         clienteId,
         datos: {
-          nombre,
-          apellido,
+          nombre: nombre.toUpperCase(),
+          apellido: apellido.toUpperCase(),
           fechaNacimiento: fechaNacimiento.trim() || null,
           genero,
-          nacionalidad,
+          tipoDocumento,
+          documento: formatearDocumentoIdentidad(tipoDocumento, documento),
+          nacionalidad: nacionalidad.toUpperCase(),
+          procedenciaPais: procedenciaPais.toUpperCase(),
+          procedenciaEstado: procedenciaEstado.trim().toUpperCase() || null,
+          procedenciaCiudad: procedenciaCiudad.trim().toUpperCase() || null,
+          postura,
+          disciplinaPrincipal: disciplinaPrincipal.toUpperCase(),
           clubId: clubId || null,
           ranking: ranking ? Number(ranking) : null,
-          documento: documento.trim() || null,
           email: email.trim() || null,
           telefono: telefono.trim() || null,
+          publico: true,
           activo,
         },
       });
@@ -362,22 +404,29 @@ export function ClienteSurfistasClient({
         }
       >
         <form onSubmit={manejarGuardar} className="space-y-4">
+          <CampoDocumentoIdentidad
+            idPrefijo="cli-surf-doc"
+            tipo={tipoDocumento}
+            numero={documento}
+            alCambiarTipo={setTipoDocumento}
+            alCambiarNumero={setDocumento}
+          />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <input
               type="text"
               required
-              placeholder="Nombre *"
+              placeholder="NOMBRE *"
               value={nombre}
-              onChange={(e) => setNombre(e.target.value)}
-              className="rounded-lg border border-foam-dark px-3 py-2 text-sm"
+              onChange={(e) => setNombre(e.target.value.toUpperCase())}
+              className="rounded-lg border border-foam-dark px-3 py-2 text-sm uppercase"
             />
             <input
               type="text"
               required
-              placeholder="Apellido *"
+              placeholder="APELLIDO *"
               value={apellido}
-              onChange={(e) => setApellido(e.target.value)}
-              className="rounded-lg border border-foam-dark px-3 py-2 text-sm"
+              onChange={(e) => setApellido(e.target.value.toUpperCase())}
+              className="rounded-lg border border-foam-dark px-3 py-2 text-sm uppercase"
             />
             <select
               value={genero}
@@ -393,7 +442,7 @@ export function ClienteSurfistasClient({
               onChange={(e) => setClubId(e.target.value)}
               className="rounded-lg border border-foam-dark px-3 py-2 text-sm"
             >
-              <option value="">Independiente (sin club)</option>
+              <option value="">INDEPENDIENTE (SIN CLUB)</option>
               {clubes.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.nombre}
@@ -408,23 +457,45 @@ export function ClienteSurfistasClient({
             />
             <input
               type="text"
-              placeholder="Nacionalidad (VE)"
-              value={nacionalidad}
-              onChange={(e) => setNacionalidad(e.target.value)}
-              className="rounded-lg border border-foam-dark px-3 py-2 text-sm"
-            />
-            <input
-              type="number"
-              placeholder="Ranking nacional"
-              value={ranking}
-              onChange={(e) => setRanking(e.target.value)}
-              className="rounded-lg border border-foam-dark px-3 py-2 text-sm"
+              placeholder="PAÍS PROCEDENCIA"
+              value={procedenciaPais}
+              onChange={(e) => setProcedenciaPais(e.target.value.toUpperCase())}
+              className="rounded-lg border border-foam-dark px-3 py-2 text-sm uppercase"
             />
             <input
               type="text"
-              placeholder="Cédula / Pasaporte"
-              value={documento}
-              onChange={(e) => setDocumento(e.target.value)}
+              placeholder="ESTADO / REGIÓN"
+              value={procedenciaEstado}
+              onChange={(e) => setProcedenciaEstado(e.target.value.toUpperCase())}
+              className="rounded-lg border border-foam-dark px-3 py-2 text-sm uppercase"
+            />
+            <input
+              type="text"
+              placeholder="CIUDAD / PLAYA"
+              value={procedenciaCiudad}
+              onChange={(e) => setProcedenciaCiudad(e.target.value.toUpperCase())}
+              className="rounded-lg border border-foam-dark px-3 py-2 text-sm uppercase"
+            />
+            <select
+              value={postura}
+              onChange={(e) => setPostura(e.target.value as "REGULAR" | "GOOFY")}
+              className="rounded-lg border border-foam-dark px-3 py-2 text-sm"
+            >
+              <option value="REGULAR">POSTURA REGULAR</option>
+              <option value="GOOFY">POSTURA GOOFY</option>
+            </select>
+            <input
+              type="text"
+              placeholder="DISCIPLINA PRINCIPAL"
+              value={disciplinaPrincipal}
+              onChange={(e) => setDisciplinaPrincipal(e.target.value.toUpperCase())}
+              className="rounded-lg border border-foam-dark px-3 py-2 text-sm uppercase"
+            />
+            <input
+              type="number"
+              placeholder="RANKING NACIONAL"
+              value={ranking}
+              onChange={(e) => setRanking(e.target.value)}
               className="rounded-lg border border-foam-dark px-3 py-2 text-sm"
             />
             <input

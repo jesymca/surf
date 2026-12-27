@@ -54,23 +54,28 @@ export function CambiarPasswordForm({
         const msg = res.error ?? "No fue posible actualizar tu contraseña.";
         setErrorGeneral(msg);
         toast.error(msg, "Error al cambiar contraseña");
+        return;
       }
-    } catch (err) {
-      // Next.js redirect() lanza excepción interna con digest NEXT_REDIRECT al completar con éxito
-      const digest =
-        typeof err === "object" &&
-        err !== null &&
-        "digest" in err &&
-        typeof (err as { digest?: unknown }).digest === "string"
-          ? (err as { digest: string }).digest
-          : "";
-      const esRedirect =
-        digest.startsWith("NEXT_REDIRECT") ||
-        (err instanceof Error && err.message.includes("NEXT_REDIRECT"));
-      if (esRedirect) {
-        toast.exito("Contraseña actualizada correctamente.");
-        throw err;
+
+      try {
+        const csrfRes = await fetch("/api/auth/csrf", { cache: "no-store" });
+        const csrfJson = (await csrfRes.json()) as { csrfToken?: string };
+        await fetch("/api/auth/session", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            csrfToken: csrfJson.csrfToken ?? "",
+            data: { passwordDebeCambiar: false },
+          }),
+        });
+      } catch {
+        // Si fallara el refresco explícito, GET /panel o login renovará la sesión
       }
+
+      toast.exito("Contraseña actualizada correctamente.");
+      window.location.assign(res?.redirectTo || "/panel");
+    } catch {
       const msg = "Ocurrió un inconveniente al actualizar tu contraseña.";
       setErrorGeneral(msg);
       toast.error(msg);

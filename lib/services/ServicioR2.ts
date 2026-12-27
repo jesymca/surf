@@ -214,7 +214,7 @@ export class ServicioR2 extends ServicioBase {
    */
   public static async subirImagen(params: {
     buffer: Buffer;
-    categoria: "flyers" | "jurados";
+    categoria: "flyers" | "jurados" | "surfistas";
     carpetaId: string;
     prefijoArchivo?: string;
   }): Promise<ResultadoSubidaR2> {
@@ -224,7 +224,7 @@ export class ServicioR2 extends ServicioBase {
 
   public async subirImagen(params: {
     buffer: Buffer;
-    categoria: "flyers" | "jurados";
+    categoria: "flyers" | "jurados" | "surfistas";
     carpetaId: string;
     prefijoArchivo?: string;
   }): Promise<ResultadoSubidaR2> {
@@ -250,7 +250,12 @@ export class ServicioR2 extends ServicioBase {
       params.prefijoArchivo ?? (params.categoria === "flyers" ? "flyer" : "foto")
     );
     const sufijo = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
-    const baseCarpeta = params.categoria === "flyers" ? "eventos" : "jurados";
+    const baseCarpeta =
+      params.categoria === "flyers"
+        ? "eventos"
+        : params.categoria === "surfistas"
+          ? "surfistas"
+          : "jurados";
     const key = `${baseCarpeta}/${carpeta}/${prefijo}-${sufijo}.${detectado.ext}`;
 
     const rutaCanonica = `/${cfg.bucket}/${key

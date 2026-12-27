@@ -1,25 +1,16 @@
 import NextAuth from "next-auth";
-import { NextResponse } from "next/server";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { authConfig } from "@/lib/auth.config";
 
 const { auth } = NextAuth(authConfig);
 
-/**
- * Proxy de protección de rutas privadas (`/panel/*` y `/cambiar-password`).
- * Evalúa el JWT de sesión sin realizar consultas a base de datos.
- */
-export const proxy = auth((req) => {
+const authMiddleware = auth((req) => {
   const { pathname, search } = req.nextUrl;
   const user = req.auth?.user;
 
-  const esRutaPanel = pathname === "/panel" || pathname.startsWith("/panel/");
   const esCambiarPassword =
     pathname === "/cambiar-password" ||
     pathname.startsWith("/cambiar-password/");
-
-  if (!esRutaPanel && !esCambiarPassword) {
-    return NextResponse.next();
-  }
 
   if (!user) {
     const loginUrl = new URL("/login", req.url);
@@ -71,8 +62,39 @@ export const proxy = auth((req) => {
     return NextResponse.redirect(new URL("/panel", req.url));
   }
 
+  if (
+    pathname.startsWith("/panel/surfista") &&
+    user.rol !== "SURFISTA" &&
+    user.rol !== "SUPER_ADMIN"
+  ) {
+    return NextResponse.redirect(new URL("/panel", req.url));
+  }
+
   return NextResponse.next();
 });
+
+/**
+ * Proxy de protección de rutas privadas (`/panel/*` y `/cambiar-password`).
+ * Evita invocar Auth.js en `/api/*` y rutas públicas para no pisar cookies de sesión.
+ */
+export function proxy(req: NextRequest, event: NextFetchEvent) {
+  const { pathname } = req.nextUrl;
+  const esRutaPanel = pathname === "/panel" || pathname.startsWith("/panel/");
+  const esCambiarPassword =
+    pathname === "/cambiar-password" ||
+    pathname.startsWith("/cambiar-password/");
+
+  if (!esRutaPanel && !esCambiarPassword) {
+    return NextResponse.next();
+  }
+
+  return (
+    authMiddleware as unknown as (
+      r: NextRequest,
+      e: NextFetchEvent
+    ) => Promise<Response>
+  )(req, event);
+}
 
 export const config = {
   matcher: [

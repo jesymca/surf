@@ -60,13 +60,22 @@ export function JuradoDirectorioClient({
                 <span>Mi mesa y ficha de Juez</span>
               </Link>
             ) : (
-              <Link
-                href="/login?callbackUrl=/jurado"
-                className="boton-tactil inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-sun px-5 py-2.5 text-sm font-bold text-ocean-deep hover:bg-sun-dark"
-              >
-                <UserPlus className="size-4" aria-hidden="true" />
-                <span>Acceso Jueces</span>
-              </Link>
+              <>
+                <Link
+                  href="/registro?tipo=JUEZ"
+                  className="boton-tactil inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-sun px-5 py-2.5 text-sm font-bold text-ocean-deep hover:bg-sun-dark"
+                >
+                  <UserPlus className="size-4" aria-hidden="true" />
+                  <span>Registrarme como Juez</span>
+                </Link>
+                <Link
+                  href="/login?callbackUrl=/panel/juez"
+                  className="boton-tactil inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-bold text-white hover:bg-white/20"
+                >
+                  <ShieldCheck className="size-4" aria-hidden="true" />
+                  <span>Iniciar sesión</span>
+                </Link>
+              </>
             )}
           </div>
         </div>
