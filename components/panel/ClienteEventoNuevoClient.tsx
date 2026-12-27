@@ -10,6 +10,7 @@ import {
 } from "@/app/(panel)/panel/cliente/eventos/actions";
 import { useModalPagos } from "./PanelShell";
 import { useToast } from "@/components/ui/ToastProvider";
+import { obtenerFechaHoyCaracas } from "./tipos";
 
 /**
  * Formulario de creación de un nuevo campeonato para el cliente autenticado.
@@ -33,11 +34,11 @@ export function ClienteEventoNuevoClient({
   const [estado, setEstado] = React.useState<
     "BORRADOR" | "PROGRAMADO" | "EN_CURSO"
   >("BORRADOR");
-  const [fechaInicio, setFechaInicio] = React.useState(
-    new Date().toISOString().slice(0, 10)
+  const [fechaInicio, setFechaInicio] = React.useState(() =>
+    obtenerFechaHoyCaracas()
   );
-  const [fechaFin, setFechaFin] = React.useState(
-    new Date().toISOString().slice(0, 10)
+  const [fechaFin, setFechaFin] = React.useState(() =>
+    obtenerFechaHoyCaracas()
   );
   const [playaId, setPlayaId] = React.useState(playasIniciales[0]?.id ?? "");
   const [formato, setFormato] = React.useState<

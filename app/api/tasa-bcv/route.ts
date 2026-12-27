@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 import { ServicioConfiguracion } from "@/lib/services/ServicioConfiguracion";
 import { ServicioTasaBcv } from "@/lib/services/ServicioTasaBcv";
 
@@ -9,11 +9,16 @@ export const dynamic = "force-dynamic";
  * Expone la tasa oficial BCV vigente, los parámetros públicos comerciales
  * (sin datos internos administrativos) y el resumen dinámico de precios.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const forzar = req.nextUrl.searchParams.get("forzar") === "1";
+    if (forzar) {
+      ServicioTasaBcv.limpiarCache();
+    }
+
     const [config, bcv] = await Promise.all([
       ServicioConfiguracion.obtenerConfiguracion(),
-      ServicioTasaBcv.obtenerTasaActual(),
+      ServicioTasaBcv.obtenerTasaActual({ forzarActualizacion: forzar }),
     ]);
 
     const configuracionPublica = {

@@ -21,6 +21,7 @@ import { cn, formatearBs, formatearUsd } from "@/lib/utils";
 import {
   calcularResumenPreciosPanel,
   formatearFechaHora,
+  obtenerFechaHoyCaracas,
   type ConfiguracionPanelDTO,
   type TasaBcvDTO,
 } from "./tipos";
@@ -44,6 +45,23 @@ type CampoCopiado =
   | "todo"
   | "usdt"
   | null;
+
+function extraerTasaDesdeApi(json: Record<string, unknown>): TasaBcvDTO | null {
+  const payload =
+    (json.bcv as Record<string, unknown> | undefined) ??
+    (json.data as Record<string, unknown> | undefined) ??
+    json;
+  const tasaNum = Number(payload.tasa);
+  if (!Number.isFinite(tasaNum) || tasaNum <= 0) return null;
+  return {
+    tasa: tasaNum,
+    fuente: String(payload.fuente ?? "BCV Oficial"),
+    modo: payload.modo === "MANUAL" ? "MANUAL" : "AUTO",
+    fechaActualizacion: String(
+      payload.fechaActualizacion ?? new Date().toISOString()
+    ),
+  };
+}
 
 /**
  * Modal de pagos por temporada de SISTEMAS JH — Puerto Surf.
@@ -106,7 +124,7 @@ export function ModalPagosTemporada({
   });
   const [cargandoBcv, setCargandoBcv] = React.useState(false);
 
-  const hoyIso = React.useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const hoyIso = React.useMemo(() => obtenerFechaHoyCaracas(), []);
   const [referencia, setReferencia] = React.useState("");
   const [bancoORedOrigen, setBancoORedOrigen] = React.useState("");
   const [fechaPagoReportada, setFechaPagoReportada] = React.useState(hoyIso);
@@ -125,20 +143,12 @@ export function ModalPagosTemporada({
           throw new Error("No se pudo actualizar la tasa BCV desde el servidor.");
         }
         const json = (await resp.json()) as Record<string, unknown>;
-        const payload = (json.data as Record<string, unknown> | undefined) ?? json;
-        const tasaNum = Number(payload.tasa);
-        if (Number.isFinite(tasaNum) && tasaNum > 0) {
-          setTasaBcv({
-            tasa: tasaNum,
-            fuente: String(payload.fuente ?? "BCV Oficial"),
-            modo: payload.modo === "MANUAL" ? "MANUAL" : "AUTO",
-            fechaActualizacion: String(
-              payload.fechaActualizacion ?? new Date().toISOString()
-            ),
-          });
+        const bcvParsed = extraerTasaDesdeApi(json);
+        if (bcvParsed) {
+          setTasaBcv(bcvParsed);
           if (forzar) {
             toast.exito(
-              `Tasa BCV actualizada: 1 USD = Bs. ${tasaNum.toLocaleString("es-VE", {
+              `Tasa BCV actualizada: 1 USD = Bs. ${bcvParsed.tasa.toLocaleString("es-VE", {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 4,
               })}`
@@ -165,17 +175,9 @@ export function ModalPagosTemporada({
       .then((resp) => (resp.ok ? resp.json() : null))
       .then((json: Record<string, unknown> | null) => {
         if (cancelado || !json) return;
-        const payload = (json.data as Record<string, unknown> | undefined) ?? json;
-        const tasaNum = Number(payload.tasa);
-        if (Number.isFinite(tasaNum) && tasaNum > 0) {
-          setTasaBcv({
-            tasa: tasaNum,
-            fuente: String(payload.fuente ?? "BCV Oficial"),
-            modo: payload.modo === "MANUAL" ? "MANUAL" : "AUTO",
-            fechaActualizacion: String(
-              payload.fechaActualizacion ?? new Date().toISOString()
-            ),
-          });
+        const bcvParsed = extraerTasaDesdeApi(json);
+        if (bcvParsed) {
+          setTasaBcv(bcvParsed);
         }
       })
       .catch(() => {

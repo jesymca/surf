@@ -4,7 +4,18 @@ import { sumarMesesExactosUtc } from "@/lib/services/ServicioSuscripciones";
 import { calcularResultadosHeat } from "@/lib/surf/puntajes";
 import { sortearParticipantesSeries } from "@/lib/surf/sorteo-series";
 import { generarBloquesHorarios } from "@/lib/surf/cronograma";
-import { ZodLoginSchema, ZodCambiarPasswordSchema } from "@/lib/validations";
+import {
+  ZodLoginSchema,
+  ZodCambiarPasswordSchema,
+  ZodConfigGlobalSchema,
+  ZodOlaSchema,
+} from "@/lib/validations";
+import {
+  aFechaInputCaracas,
+  fechaYmdAIsoCaracas,
+  formatearFechaCorta,
+  parsearMontoDecimal,
+} from "@/components/panel/tipos";
 
 describe("Motor de competición de surf y reglas SaaS", () => {
   it("calcula el porcentaje de ahorro y equivalentes mensuales para $350 / $750", () => {
@@ -146,6 +157,85 @@ describe("Motor de competición de surf y reglas SaaS", () => {
         actual: "01012023",
         nueva: "SurfSeguro2026",
         confirmar: "SurfSeguro2026",
+      }).success
+    ).toBe(true);
+  });
+
+  it("formatea fechas YYYY-MM-DD y vigencias Caracas sin desfase de -1 día", () => {
+    expect(formatearFechaCorta("2026-11-15")).toBe("15/11/2026");
+    const inicioIso = fechaYmdAIsoCaracas("2026-11-15", false);
+    const finIso = fechaYmdAIsoCaracas("2027-11-15", true);
+    expect(inicioIso).toBe("2026-11-15T04:00:00.000Z");
+    expect(finIso).toBe("2027-11-16T03:59:59.000Z");
+    expect(formatearFechaCorta(inicioIso)).toBe("15/11/2026");
+    expect(formatearFechaCorta(finIso)).toBe("15/11/2027");
+    expect(aFechaInputCaracas(inicioIso)).toBe("2026-11-15");
+    expect(aFechaInputCaracas(finIso)).toBe("2027-11-15");
+  });
+
+  it("parsea montos decimales con punto o coma y valida configuración global BCV", () => {
+    expect(parsearMontoDecimal("350,50")).toBe(350.5);
+    expect(parsearMontoDecimal("1.250,75")).toBe(1250.75);
+    expect(parsearMontoDecimal("948.9664")).toBe(948.9664);
+    expect(Number.isNaN(parsearMontoDecimal("abc"))).toBe(true);
+
+    const resumenSinDescuento = ServicioConfiguracion.calcularResumenPrecios({
+      precioAnualUsd: 300,
+      mesesAnual: 12,
+      precio3AnosUsd: 950,
+      meses3Anos: 36,
+    });
+    expect(resumenSinDescuento.ahorroUsd).toBe(0);
+    expect(resumenSinDescuento.porcentajeAhorro).toBe(0);
+
+    const cfgAutoValida = ZodConfigGlobalSchema.safeParse({
+      nombrePlataforma: "SISTEMAS JH",
+      subtituloMarca: "Puerto Surf",
+      precioAnualUsd: "350,50",
+      mesesAnual: 12,
+      precio3AnosUsd: 750,
+      meses3Anos: 36,
+      pagoMovilBanco: "0102 - Banco de Venezuela",
+      pagoMovilCedulaRif: "15949430",
+      pagoMovilTelefono: "04141448515",
+      pagoMovilTitular: "José Herrera",
+      usdtRed: "Ethereum (ERC-20)",
+      usdtDireccion: "0x3556f3157068ea5287244a1c13276873c29af0d3",
+      bcvModo: "AUTO",
+      bcvTasaManual: null,
+      consultaGratuitaActiva: true,
+    });
+    expect(cfgAutoValida.success).toBe(true);
+    if (cfgAutoValida.success) {
+      expect(cfgAutoValida.data.precioAnualUsd).toBe(350.5);
+      expect(cfgAutoValida.data.bcvTasaManual).toBeNull();
+    }
+
+    const cfgManualSinTasa = ZodConfigGlobalSchema.safeParse({
+      nombrePlataforma: "SISTEMAS JH",
+      subtituloMarca: "Puerto Surf",
+      precioAnualUsd: 350,
+      mesesAnual: 12,
+      precio3AnosUsd: 750,
+      meses3Anos: 36,
+      pagoMovilBanco: "0102",
+      pagoMovilCedulaRif: "15949430",
+      pagoMovilTelefono: "04141448515",
+      pagoMovilTitular: "José Herrera",
+      usdtRed: "Ethereum (ERC-20)",
+      usdtDireccion: "0x3556f3157068ea5287244a1c13276873c29af0d3",
+      bcvModo: "MANUAL",
+      bcvTasaManual: null,
+    });
+    expect(cfgManualSinTasa.success).toBe(false);
+
+    expect(
+      ZodOlaSchema.safeParse({
+        heatSurfistaId: "hs-1",
+        numero: 1,
+        puntaje: 15.5,
+        prioridad: false,
+        interferencia: false,
       }).success
     ).toBe(true);
   });

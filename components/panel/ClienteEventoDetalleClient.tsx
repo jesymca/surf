@@ -393,6 +393,7 @@ export function ClienteEventoDetalleClient({
               type="number"
               min={1}
               max={100}
+              step="0.5"
               disabled={!puedeGestionarEventos}
               value={escalaMaxima}
               onChange={(e) => setEscalaMaxima(e.target.value)}

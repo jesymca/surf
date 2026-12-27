@@ -21,7 +21,12 @@ import { CampoContrasena } from "@/components/ui/CampoContrasena";
 import { DialogoModal } from "@/components/ui/DialogoModal";
 import { useConfirmar } from "@/components/ui/ModalConfirmacion";
 import { useToast } from "@/components/ui/ToastProvider";
-import { formatearFechaCorta } from "./tipos";
+import {
+  aFechaInputCaracas,
+  fechaYmdAIsoCaracas,
+  formatearFechaCorta,
+  obtenerFechaHoyCaracas,
+} from "./tipos";
 
 export interface ClienteAdminDTO {
   id: string;
@@ -142,13 +147,9 @@ export function SuperAdminClientesClient({
     setVigEstado(c.estadoSuscripcion);
     setVigTemporada(c.temporadaPlan);
     setVigInicio(
-      c.suscripcionInicioAt
-        ? c.suscripcionInicioAt.slice(0, 10)
-        : new Date().toISOString().slice(0, 10)
+      aFechaInputCaracas(c.suscripcionInicioAt) || obtenerFechaHoyCaracas()
     );
-    setVigFin(
-      c.suscripcionFinAt ? c.suscripcionFinAt.slice(0, 10) : ""
-    );
+    setVigFin(aFechaInputCaracas(c.suscripcionFinAt));
     setVigActivo(c.activo);
     setVigMotivo("");
     setModalVigencia(c);
@@ -201,10 +202,11 @@ export function SuperAdminClientesClient({
                   }
                 : undefined,
             })
-          : await editarClienteAdminAction(
-              modalForm.cliente.id,
-              payloadCliente
-            );
+          : await editarClienteAdminAction(modalForm.cliente.id, {
+              ...payloadCliente,
+              suscripcionInicioAt: modalForm.cliente.suscripcionInicioAt,
+              suscripcionFinAt: modalForm.cliente.suscripcionFinAt,
+            });
 
       if (!res.ok) {
         toast.error(res.error);
@@ -221,14 +223,14 @@ export function SuperAdminClientesClient({
   const manejarGuardarVigencia = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!modalVigencia) return;
+    if (vigInicio && vigFin && vigFin < vigInicio) {
+      toast.error("La fecha de fin no puede ser anterior a la fecha de inicio.");
+      return;
+    }
     setGuardando(true);
     try {
-      const inicioIso = vigInicio
-        ? new Date(`${vigInicio}T00:00:00.000Z`).toISOString()
-        : null;
-      const finIso = vigFin
-        ? new Date(`${vigFin}T23:59:59.000Z`).toISOString()
-        : null;
+      const inicioIso = vigInicio ? fechaYmdAIsoCaracas(vigInicio, false) : null;
+      const finIso = vigFin ? fechaYmdAIsoCaracas(vigFin, true) : null;
 
       const res = await editarVigenciaClienteAdminAction(modalVigencia.id, {
         estadoSuscripcion: vigEstado,
@@ -384,7 +386,9 @@ export function SuperAdminClientesClient({
                             : "Gratuito"}
                       </strong>
                       {c.suscripcionFinAt
-                        ? ` · Hasta ${formatearFechaCorta(c.suscripcionFinAt)}`
+                        ? c.suscripcionInicioAt
+                          ? ` · ${formatearFechaCorta(c.suscripcionInicioAt)} → ${formatearFechaCorta(c.suscripcionFinAt)}`
+                          : ` · Hasta ${formatearFechaCorta(c.suscripcionFinAt)}`
                         : ""}
                     </p>
                   </td>

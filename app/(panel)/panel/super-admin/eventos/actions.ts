@@ -1042,6 +1042,13 @@ export async function guardarOlaSuperAdminAction(entrada: {
       with: { eventoCategoria: { with: { evento: true } } },
     });
     if (!heat) return { ok: false, error: "Heat no encontrado." };
+    const escalaMax = heat.eventoCategoria.evento.escalaMaxima ?? 10;
+    if (d.puntaje > escalaMax) {
+      return {
+        ok: false,
+        error: `El puntaje máximo por ola para este campeonato es ${escalaMax.toFixed(2)}.`,
+      };
+    }
 
     let olaResultado;
     let antes = null;

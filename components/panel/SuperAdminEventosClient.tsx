@@ -40,7 +40,11 @@ import { DialogoModal } from "@/components/ui/DialogoModal";
 import { useConfirmar } from "@/components/ui/ModalConfirmacion";
 import { useToast } from "@/components/ui/ToastProvider";
 import { cn } from "@/lib/utils";
-import { ESTILOS_LYCRA, formatearFechaCorta } from "./tipos";
+import {
+  ESTILOS_LYCRA,
+  formatearFechaCorta,
+  parsearMontoDecimal,
+} from "./tipos";
 
 export interface SuperEventosDatosDTO {
   clientes: Array<{ id: string; nombre: string; esDemo: boolean }>;
@@ -181,6 +185,10 @@ export function SuperAdminEventosClient({
   const [clienteFiltro, setClienteFiltro] = React.useState("TODOS");
   const [eventoHeatsId, setEventoHeatsId] = React.useState(
     datos.eventos[0]?.id ?? ""
+  );
+  const eventoHeatsActual = React.useMemo(
+    () => datos.eventos.find((ev) => ev.id === eventoHeatsId) ?? null,
+    [datos.eventos, eventoHeatsId]
   );
 
   // Modales CRUD
@@ -446,7 +454,7 @@ export function SuperAdminEventosClient({
           surfistasPorHeat: Number(evPorHeat),
           avanzanPorHeat: Number(evAvanzan),
           mejoresOlas: Number(evOlas),
-          escalaMaxima: Number(evEscala),
+          escalaMaxima: parsearMontoDecimal(evEscala),
           duracionHeatMin: Number(evDuracion),
           iframeLiveUrl: evIframe.trim() || null,
         },
@@ -511,7 +519,10 @@ export function SuperAdminEventosClient({
           juezId: htJuezId || null,
           horaInicio: htInicio.trim() || null,
           horaFin: htFin.trim() || null,
-          duracionMin: 20,
+          duracionMin:
+            modalHeat.modo === "EDITAR"
+              ? modalHeat.h.duracionMin ?? eventoHeatsActual?.duracionHeatMin ?? 20
+              : eventoHeatsActual?.duracionHeatMin ?? 20,
           publicado: true,
           motivo: htMotivo.trim() || undefined,
         },
@@ -538,7 +549,7 @@ export function SuperAdminEventosClient({
         heatId: modalOla.heatId,
         heatSurfistaId: modalOla.heatSurfistaId,
         numero: Number(olaNumero),
-        puntaje: Number(olaPuntaje),
+        puntaje: parsearMontoDecimal(olaPuntaje),
         prioridad: olaPrioridad,
         interferencia: olaInterf,
         comentario: olaComentario.trim() || null,
@@ -2064,12 +2075,12 @@ export function SuperAdminEventosClient({
             </div>
             <div className="space-y-1">
               <label className="block text-xs font-bold text-ocean">
-                Puntaje (0.00 - 10.00)
+                Puntaje (0.00 - {(eventoHeatsActual?.escalaMaxima ?? 10).toFixed(2)})
               </label>
               <input
                 type="number"
                 min={0}
-                max={10}
+                max={eventoHeatsActual?.escalaMaxima ?? 10}
                 step="0.01"
                 required
                 value={olaPuntaje}

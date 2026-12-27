@@ -201,10 +201,14 @@ export async function editarClienteAdminAction(
           : datos.estadoSuscripcion,
         suscripcionInicioAt: antes.esDemo
           ? antes.suscripcionInicioAt
-          : datos.suscripcionInicioAt || null,
+          : datos.suscripcionInicioAt !== undefined
+            ? datos.suscripcionInicioAt || null
+            : antes.suscripcionInicioAt,
         suscripcionFinAt: antes.esDemo
           ? antes.suscripcionFinAt
-          : datos.suscripcionFinAt || null,
+          : datos.suscripcionFinAt !== undefined
+            ? datos.suscripcionFinAt || null
+            : antes.suscripcionFinAt,
         activo: antes.esDemo ? true : datos.activo,
         updatedAt: ahora,
       })

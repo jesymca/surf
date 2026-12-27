@@ -1,5 +1,48 @@
 import { z } from "zod";
 
+function normalizarCadenaDecimal(valor: unknown): number | unknown {
+  if (typeof valor === "number") return valor;
+  if (typeof valor !== "string") return valor;
+  const limpio = valor.trim().replace(/\s+/g, "");
+  if (!limpio) return Number.NaN;
+  const ultimaComa = limpio.lastIndexOf(",");
+  const ultimoPunto = limpio.lastIndexOf(".");
+  let normalizado = limpio;
+  if (ultimaComa !== -1 && ultimoPunto !== -1) {
+    normalizado =
+      ultimaComa > ultimoPunto
+        ? limpio.replace(/\./g, "").replace(",", ".")
+        : limpio.replace(/,/g, "");
+  } else if (ultimaComa !== -1) {
+    const partes = limpio.split(",");
+    normalizado =
+      partes.length === 2 ? `${partes[0]}.${partes[1]}` : limpio.replace(/,/g, "");
+  }
+  const n = Number(normalizado);
+  return Number.isFinite(n) ? n : valor;
+}
+
+function normalizarNumeroNullable(valor: unknown): number | null | undefined | unknown {
+  if (valor === undefined) return undefined;
+  if (valor === null) return null;
+  if (typeof valor === "string" && valor.trim() === "") return null;
+  return normalizarCadenaDecimal(valor);
+}
+
+function esFechaYmdValida(valor: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(valor.trim());
+  if (!match) return false;
+  const anio = Number(match[1]);
+  const mes = Number(match[2]);
+  const dia = Number(match[3]);
+  const fecha = new Date(Date.UTC(anio, mes - 1, dia));
+  return (
+    fecha.getUTCFullYear() === anio &&
+    fecha.getUTCMonth() === mes - 1 &&
+    fecha.getUTCDate() === dia
+  );
+}
+
 /**
  * Formatea errores de validación Zod en un mensaje legible en español
  * y un mapa de errores por campo.
@@ -145,7 +188,7 @@ export const ZodDeclaracionPagoSchema = z.object({
   fechaPagoReportada: z
     .string({ required_error: "Indica la fecha en que realizaste el pago." })
     .trim()
-    .min(8, "Ingresa una fecha de pago válida."),
+    .refine(esFechaYmdValida, "Ingresa una fecha de pago válida (AAAA-MM-DD)."),
   notasUsuario: z
     .string()
     .trim()
@@ -169,22 +212,38 @@ export const ZodConfigGlobalBaseSchema = z.object({
     .trim()
     .min(2, "El subtítulo de marca debe tener al menos 2 caracteres.")
     .max(140, "El subtítulo de marca no puede superar los 140 caracteres."),
-  precioAnualUsd: z.coerce
-    .number({ invalid_type_error: "El precio anual debe ser numérico." })
-    .positive("El precio anual en USD debe ser mayor a cero."),
-  mesesAnual: z.coerce
-    .number({ invalid_type_error: "Los meses del plan anual deben ser enteros." })
-    .int("Los meses del plan anual deben ser un número entero.")
-    .min(1, "La duración del plan anual debe ser al menos 1 mes.")
-    .max(60, "La duración del plan anual no puede superar 60 meses."),
-  precio3AnosUsd: z.coerce
-    .number({ invalid_type_error: "El precio de 3 años debe ser numérico." })
-    .positive("El precio de 3 años en USD debe ser mayor a cero."),
-  meses3Anos: z.coerce
-    .number({ invalid_type_error: "Los meses del plan de 3 años deben ser enteros." })
-    .int("Los meses del plan de 3 años deben ser un número entero.")
-    .min(2, "La duración del plan multianual debe ser mayor a 1 mes.")
-    .max(120, "La duración del plan multianual no puede superar 120 meses."),
+  precioAnualUsd: z.preprocess(
+    normalizarCadenaDecimal,
+    z
+      .number({ invalid_type_error: "El precio anual debe ser numérico." })
+      .positive("El precio anual en USD debe ser mayor a cero.")
+      .max(1000000, "El precio anual excede el máximo permitido.")
+      .transform((n) => Math.round(n * 100) / 100)
+  ),
+  mesesAnual: z.preprocess(
+    normalizarCadenaDecimal,
+    z
+      .number({ invalid_type_error: "Los meses del plan anual deben ser enteros." })
+      .int("Los meses del plan anual deben ser un número entero.")
+      .min(1, "La duración del plan anual debe ser al menos 1 mes.")
+      .max(60, "La duración del plan anual no puede superar 60 meses.")
+  ),
+  precio3AnosUsd: z.preprocess(
+    normalizarCadenaDecimal,
+    z
+      .number({ invalid_type_error: "El precio de 3 años debe ser numérico." })
+      .positive("El precio de 3 años en USD debe ser mayor a cero.")
+      .max(1000000, "El precio multianual excede el máximo permitido.")
+      .transform((n) => Math.round(n * 100) / 100)
+  ),
+  meses3Anos: z.preprocess(
+    normalizarCadenaDecimal,
+    z
+      .number({ invalid_type_error: "Los meses del plan de 3 años deben ser enteros." })
+      .int("Los meses del plan de 3 años deben ser un número entero.")
+      .min(2, "La duración del plan multianual debe ser mayor a 1 mes.")
+      .max(120, "La duración del plan multianual no puede superar 120 meses.")
+  ),
   pagoMovilBanco: z
     .string()
     .trim()
@@ -220,11 +279,15 @@ export const ZodConfigGlobalBaseSchema = z.object({
       message: "El modo de tasa BCV debe ser AUTO o MANUAL.",
     }),
   }),
-  bcvTasaManual: z.coerce
-    .number({ invalid_type_error: "La tasa manual BCV debe ser un número." })
-    .positive("La tasa manual BCV debe ser mayor a cero.")
-    .nullable()
-    .optional(),
+  bcvTasaManual: z.preprocess(
+    normalizarNumeroNullable,
+    z
+      .number({ invalid_type_error: "La tasa manual BCV debe ser un número." })
+      .positive("La tasa manual BCV debe ser mayor a cero.")
+      .transform((n) => Math.round(n * 10000) / 10000)
+      .nullable()
+      .optional()
+  ),
   consultaGratuitaActiva: z.boolean().optional(),
   motivo: z
     .string()
@@ -288,11 +351,11 @@ export const ZodEventoSchema = z
     fechaInicio: z
       .string({ required_error: "La fecha de inicio es obligatoria." })
       .trim()
-      .min(8, "Ingresa una fecha de inicio válida (YYYY-MM-DD)."),
+      .refine(esFechaYmdValida, "Ingresa una fecha de inicio válida (AAAA-MM-DD)."),
     fechaFin: z
       .string({ required_error: "La fecha de cierre es obligatoria." })
       .trim()
-      .min(8, "Ingresa una fecha de cierre válida (YYYY-MM-DD)."),
+      .refine(esFechaYmdValida, "Ingresa una fecha de cierre válida (AAAA-MM-DD)."),
     playaId: z.string().trim().optional().nullable(),
     zonaHoraria: z.string().trim().min(3).max(60).default("America/Caracas"),
     publico: z.boolean().default(false),
@@ -420,7 +483,7 @@ export const ZodOlaSchema = z.object({
   puntaje: z.coerce
     .number({ invalid_type_error: "El puntaje de la ola debe ser numérico." })
     .min(0, "El puntaje mínimo es 0.00.")
-    .max(10, "El puntaje estándar máximo por ola es 10.00."),
+    .max(100, "El puntaje máximo permitido por ola es 100.00."),
   prioridad: z.boolean().default(false),
   interferencia: z.boolean().default(false),
   comentario: z

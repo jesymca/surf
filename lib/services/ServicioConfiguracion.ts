@@ -123,11 +123,13 @@ export class ServicioConfiguracion extends ServicioBase {
     const mensual3Anos = Math.round((precio3AnosUsd / meses3Anos) * 100) / 100;
     const costoSinDescuento3Anos =
       Math.round(precioAnualUsd * (meses3Anos / mesesAnual) * 100) / 100;
-    const ahorroUsd =
-      Math.round((costoSinDescuento3Anos - precio3AnosUsd) * 100) / 100;
+    const ahorroUsd = Math.max(
+      0,
+      Math.round((costoSinDescuento3Anos - precio3AnosUsd) * 100) / 100
+    );
     const porcentajeAhorro =
       costoSinDescuento3Anos > 0
-        ? Math.round((ahorroUsd / costoSinDescuento3Anos) * 1000) / 10
+        ? Math.max(0, Math.round((ahorroUsd / costoSinDescuento3Anos) * 1000) / 10)
         : 0;
 
     return {

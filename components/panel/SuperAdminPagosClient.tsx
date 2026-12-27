@@ -20,7 +20,11 @@ import { DialogoModal } from "@/components/ui/DialogoModal";
 import { useConfirmar } from "@/components/ui/ModalConfirmacion";
 import { useToast } from "@/components/ui/ToastProvider";
 import { formatearBs, formatearUsd } from "@/lib/utils";
-import { formatearFechaCorta, formatearFechaHora } from "./tipos";
+import {
+  formatearFechaCorta,
+  formatearFechaHora,
+  obtenerFechaHoyCaracas,
+} from "./tipos";
 
 export interface DeclaracionPagoAdminDTO {
   id: string;
@@ -84,8 +88,8 @@ export function SuperAdminPagosClient({
   const [nuevoMetodo, setNuevoMetodo] = React.useState<"PAGO_MOVIL" | "USDT_ERC20">("PAGO_MOVIL");
   const [nuevaReferencia, setNuevaReferencia] = React.useState("");
   const [nuevoOrigen, setNuevoOrigen] = React.useState("");
-  const [nuevaFecha, setNuevaFecha] = React.useState(
-    new Date().toISOString().slice(0, 10)
+  const [nuevaFecha, setNuevaFecha] = React.useState(() =>
+    obtenerFechaHoyCaracas()
   );
   const [nuevasNotas, setNuevasNotas] = React.useState("");
   const [creando, setCreando] = React.useState(false);

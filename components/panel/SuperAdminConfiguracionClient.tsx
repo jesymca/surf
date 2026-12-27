@@ -19,6 +19,7 @@ import { cn, formatearBs, formatearUsd } from "@/lib/utils";
 import {
   calcularResumenPreciosPanel,
   formatearFechaHora,
+  parsearMontoDecimal,
   type ConfiguracionPanelDTO,
   type TasaBcvDTO,
 } from "./tipos";
@@ -84,26 +85,35 @@ export function SuperAdminConfiguracionClient({
   );
   const [motivo, setMotivo] = React.useState("");
 
-  const [tasaPreview, setTasaPreview] = React.useState<TasaBcvDTO | null>(
-    tasaInicial
-  );
+  const claveTasaInicial = `${tasaInicial?.modo ?? ""}|${tasaInicial?.tasa ?? ""}|${tasaInicial?.fechaActualizacion ?? ""}`;
+  const [tasaOverride, setTasaOverride] = React.useState<{
+    claveOrigen: string;
+    data: TasaBcvDTO;
+  } | null>(null);
+  const tasaPreview =
+    tasaOverride && tasaOverride.claveOrigen === claveTasaInicial
+      ? tasaOverride.data
+      : tasaInicial;
   const [refrescandoBcv, setRefrescandoBcv] = React.useState(false);
   const [guardando, setGuardando] = React.useState(false);
 
-  const resumen = React.useMemo(
-    () =>
-      calcularResumenPreciosPanel({
-        precioAnualUsd: Number(precioAnualUsd) || 0,
-        mesesAnual: Number(mesesAnual) || 12,
-        precio3AnosUsd: Number(precio3AnosUsd) || 0,
-        meses3Anos: Number(meses3Anos) || 36,
-      }),
-    [precioAnualUsd, mesesAnual, precio3AnosUsd, meses3Anos]
-  );
+  const resumen = React.useMemo(() => {
+    const anual = parsearMontoDecimal(precioAnualUsd);
+    const mAnual = Math.trunc(parsearMontoDecimal(mesesAnual));
+    const trianual = parsearMontoDecimal(precio3AnosUsd);
+    const mTrianual = Math.trunc(parsearMontoDecimal(meses3Anos));
+    return calcularResumenPreciosPanel({
+      precioAnualUsd: Number.isFinite(anual) && anual > 0 ? anual : 0,
+      mesesAnual: Number.isFinite(mAnual) && mAnual >= 1 ? mAnual : 12,
+      precio3AnosUsd: Number.isFinite(trianual) && trianual > 0 ? trianual : 0,
+      meses3Anos: Number.isFinite(mTrianual) && mTrianual >= 2 ? mTrianual : 36,
+    });
+  }, [precioAnualUsd, mesesAnual, precio3AnosUsd, meses3Anos]);
 
+  const tasaManualParsed = parsearMontoDecimal(bcvTasaManual);
   const tasaEfectivaPreview =
-    bcvModo === "MANUAL" && Number(bcvTasaManual) > 0
-      ? Number(bcvTasaManual)
+    bcvModo === "MANUAL" && Number.isFinite(tasaManualParsed) && tasaManualParsed > 0
+      ? tasaManualParsed
       : tasaPreview?.tasa ?? configInicial.bcvUltimaTasa ?? null;
 
   const manejarRefrescarBcv = async () => {
@@ -115,7 +125,10 @@ export function SuperAdminConfiguracionClient({
         return;
       }
       if (res.datos) {
-        setTasaPreview(res.datos);
+        setTasaOverride({
+          claveOrigen: claveTasaInicial,
+          data: res.datos,
+        });
       }
       toast.exito(res.mensaje ?? "Tasa BCV actualizada.");
       router.refresh();
@@ -126,15 +139,57 @@ export function SuperAdminConfiguracionClient({
 
   const manejarGuardar = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    const precioAnualNum = Math.round(parsearMontoDecimal(precioAnualUsd) * 100) / 100;
+    const mesesAnualNum = parsearMontoDecimal(mesesAnual);
+    const precio3AnosNum = Math.round(parsearMontoDecimal(precio3AnosUsd) * 100) / 100;
+    const meses3AnosNum = parsearMontoDecimal(meses3Anos);
+    const tasaManualTrim = bcvTasaManual.trim();
+    const tasaManualNum = tasaManualTrim
+      ? Math.round(parsearMontoDecimal(tasaManualTrim) * 10000) / 10000
+      : null;
+
+    if (!Number.isFinite(precioAnualNum) || precioAnualNum <= 0) {
+      toast.error("El precio de la Temporada Anual debe ser un monto mayor a 0 USD.");
+      return;
+    }
+    if (!Number.isInteger(mesesAnualNum) || mesesAnualNum < 1 || mesesAnualNum > 60) {
+      toast.error("La duración anual debe ser un número entero entre 1 y 60 meses.");
+      return;
+    }
+    if (!Number.isFinite(precio3AnosNum) || precio3AnosNum <= 0) {
+      toast.error("El precio de la Temporada 3 Años debe ser un monto mayor a 0 USD.");
+      return;
+    }
+    if (!Number.isInteger(meses3AnosNum) || meses3AnosNum < 2 || meses3AnosNum > 120) {
+      toast.error("La duración multianual debe ser un número entero entre 2 y 120 meses.");
+      return;
+    }
+    if (
+      bcvModo === "MANUAL" &&
+      (tasaManualNum === null || !Number.isFinite(tasaManualNum) || tasaManualNum <= 0)
+    ) {
+      toast.error("Debes ingresar una tasa BCV manual numérica mayor a cero.");
+      return;
+    }
+    if (
+      bcvModo === "AUTO" &&
+      tasaManualTrim !== "" &&
+      (tasaManualNum === null || !Number.isFinite(tasaManualNum) || tasaManualNum <= 0)
+    ) {
+      toast.error("La tasa BCV manual opcional debe ser un número positivo o quedar vacía.");
+      return;
+    }
+
     setGuardando(true);
     try {
       const res = await actualizarConfiguracionGlobalAction({
         nombrePlataforma,
         subtituloMarca,
-        precioAnualUsd: Number(precioAnualUsd),
-        mesesAnual: Number(mesesAnual),
-        precio3AnosUsd: Number(precio3AnosUsd),
-        meses3Anos: Number(meses3Anos),
+        precioAnualUsd: precioAnualNum,
+        mesesAnual: mesesAnualNum,
+        precio3AnosUsd: precio3AnosNum,
+        meses3Anos: meses3AnosNum,
         pagoMovilBanco,
         pagoMovilCedulaRif,
         pagoMovilTelefono,
@@ -142,12 +197,7 @@ export function SuperAdminConfiguracionClient({
         usdtRed,
         usdtDireccion,
         bcvModo,
-        bcvTasaManual:
-          bcvModo === "MANUAL"
-            ? Number(bcvTasaManual)
-            : bcvTasaManual.trim()
-              ? Number(bcvTasaManual)
-              : null,
+        bcvTasaManual: tasaManualNum,
         consultaGratuitaActiva,
         motivo: motivo.trim() || undefined,
       });
@@ -156,6 +206,43 @@ export function SuperAdminConfiguracionClient({
         toast.error(res.error);
         return;
       }
+
+      if (res.datos) {
+        setNombrePlataforma(res.datos.nombrePlataforma);
+        setSubtituloMarca(res.datos.subtituloMarca);
+        setPrecioAnualUsd(String(res.datos.precioAnualUsd));
+        setMesesAnual(String(res.datos.mesesAnual));
+        setPrecio3AnosUsd(String(res.datos.precio3AnosUsd));
+        setMeses3Anos(String(res.datos.meses3Anos));
+        setBcvModo(res.datos.bcvModo);
+        setBcvTasaManual(
+          res.datos.bcvTasaManual ? String(res.datos.bcvTasaManual) : ""
+        );
+        setConsultaGratuitaActiva(res.datos.consultaGratuitaActiva);
+        if (res.datos.bcvModo === "MANUAL" && res.datos.bcvTasaManual) {
+          setTasaOverride({
+            claveOrigen: claveTasaInicial,
+            data: {
+              tasa: res.datos.bcvTasaManual,
+              fuente: "Manual (Configuración Global)",
+              modo: "MANUAL",
+              fechaActualizacion: res.datos.updatedAt,
+            },
+          });
+        } else if (res.datos.bcvUltimaTasa) {
+          setTasaOverride({
+            claveOrigen: claveTasaInicial,
+            data: {
+              tasa: res.datos.bcvUltimaTasa,
+              fuente: "BCV Oficial (dolarapi)",
+              modo: "AUTO",
+              fechaActualizacion:
+                res.datos.bcvUltimaActualizacion ?? res.datos.updatedAt,
+            },
+          });
+        }
+      }
+
       toast.exito(res.mensaje ?? "Configuración guardada.");
       setMotivo("");
       router.refresh();
@@ -201,28 +288,32 @@ export function SuperAdminConfiguracionClient({
           <CampoNumero
             id="cfg-precio-anual"
             label="Precio Temporada Anual (USD)"
-            step="0.01"
+            permiteDecimal
+            placeholder="350.00"
             value={precioAnualUsd}
             onChange={setPrecioAnualUsd}
           />
           <CampoNumero
             id="cfg-meses-anual"
             label="Duración Anual (meses)"
-            step="1"
+            permiteDecimal={false}
+            placeholder="12"
             value={mesesAnual}
             onChange={setMesesAnual}
           />
           <CampoNumero
             id="cfg-precio-3a"
             label="Precio Temporada 3 Años (USD)"
-            step="0.01"
+            permiteDecimal
+            placeholder="750.00"
             value={precio3AnosUsd}
             onChange={setPrecio3AnosUsd}
           />
           <CampoNumero
             id="cfg-meses-3a"
             label="Duración Multianual (meses)"
-            step="1"
+            permiteDecimal={false}
+            placeholder="36"
             value={meses3Anos}
             onChange={setMeses3Anos}
           />
@@ -402,7 +493,8 @@ export function SuperAdminConfiguracionClient({
             <CampoNumero
               id="cfg-bcv-manual"
               label="Tasa BCV manual (Bs. por 1 USD)"
-              step="0.0001"
+              permiteDecimal
+              placeholder="Ej. 948.9664"
               value={bcvTasaManual}
               onChange={setBcvTasaManual}
               required
@@ -521,14 +613,16 @@ function CampoNumero({
   label,
   value,
   onChange,
-  step = "1",
+  permiteDecimal = true,
+  placeholder,
   required = true,
 }: {
   id: string;
   label: string;
   value: string;
   onChange: (val: string) => void;
-  step?: string;
+  permiteDecimal?: boolean;
+  placeholder?: string;
   required?: boolean;
 }) {
   return (
@@ -538,12 +632,17 @@ function CampoNumero({
       </label>
       <input
         id={id}
-        type="number"
-        step={step}
-        min="0.0001"
+        type="text"
+        inputMode={permiteDecimal ? "decimal" : "numeric"}
+        placeholder={placeholder}
         required={required}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          const filtrado = permiteDecimal
+            ? e.target.value.replace(/[^0-9.,]/g, "")
+            : e.target.value.replace(/[^0-9]/g, "");
+          onChange(filtrado);
+        }}
         className="w-full rounded-lg border border-foam-dark bg-white px-3.5 py-2 font-mono text-sm text-ocean focus-visible:border-ocean focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sun"
       />
     </div>

@@ -28,3 +28,13 @@
 - Añadidas cinco pruebas E2E: apertura y ARIA, foco y bloqueo de scroll, trampa de foco y Escape, cierre por backdrop, navegación móvil y visibilidad desktop.
 - Validación: Playwright 5/5, Vitest 6/6, `npm run typecheck` y `npm run lint` completados correctamente.
 - Ajustado `data-scroll-behavior="smooth"` en el HTML raíz para respetar la navegación suave y eliminar el aviso de Next.js.
+
+### 2026-12-27 — Corrección de Fechas (`America/Caracas`), Montos Decimales y Tasa BCV
+- **Correcciones implementadas:**
+  - En [`SuperAdminConfiguracionClient.tsx`](components/panel/SuperAdminConfiguracionClient.tsx), reemplazado el atributo `min="0.0001"` en `<CampoNumero>` que bloqueaba la validación HTML5 de montos y meses (`step="1"` / `step="0.01"`), incorporando `type="text"` con `inputMode="decimal" | "numeric"` y [`parsearMontoDecimal`](components/panel/tipos.ts) (acepta coma o punto decimal) más sincronización en vivo de la vista previa de tasa BCV al guardar sin `useEffect`.
+  - En [`lib/validations.ts`](lib/validations.ts), reemplazado `z.coerce.number()` en `ZodConfigGlobalBaseSchema` por preprocesadores seguros para decimales con coma/punto y `bcvTasaManual: null` sin conversión errónea a `0` en modo `AUTO`; flexibilizado `ZodOlaSchema.puntaje` hasta `100` manteniendo la validación contra `escalaMaxima` del evento en `guardarOlaSuperAdminAction`.
+  - En [`lib/services/ServicioConfiguracion.ts`](lib/services/ServicioConfiguracion.ts) y [`components/panel/tipos.ts`](components/panel/tipos.ts), acotados `ahorroUsd` y `porcentajeAhorro` a `>= 0`.
+  - En [`components/panel/tipos.ts`](components/panel/tipos.ts), corregido [`formatearFechaCorta`](components/panel/tipos.ts) para evitar el desfase de `-1 día` en cadenas `YYYY-MM-DD` dentro de `America/Caracas`, añadiendo `obtenerFechaHoyCaracas`, `aFechaInputCaracas` y `fechaYmdAIsoCaracas`, aplicados en clientes, pagos, creación/edición de campeonatos y modal de pagos.
+  - En [`app/(panel)/panel/super-admin/clientes/actions.ts`](app/(panel)/panel/super-admin/clientes/actions.ts) y [`SuperAdminClientesClient.tsx`](components/panel/SuperAdminClientesClient.tsx), preservadas `suscripcionInicioAt` y `suscripcionFinAt` al editar un cliente y mostradas ambas fechas en la tabla de vigencia.
+  - En [`app/api/tasa-bcv/route.ts`](app/api/tasa-bcv/route.ts) y [`ModalPagosTemporada.tsx`](components/panel/ModalPagosTemporada.tsx), habilitado `?forzar=1` en el endpoint y lectura correcta de `json.bcv`.
+- **Validación tras el último cambio:** `npm run typecheck`, `npm run lint`, `vitest run` (8/8), `npm run build`, `auditar-sitio.mjs --estricto-seguridad` (0 errores) y suite Playwright E2E completa (público, `demo` y `SUPER_ADMIN` en entorno aislado).
